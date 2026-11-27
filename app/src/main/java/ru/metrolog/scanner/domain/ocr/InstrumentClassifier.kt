@@ -42,14 +42,14 @@ class InstrumentClassifier(private val context: Context) {
         val hasDial = labels.any { it in listOf("clock", "watch", "gauge", "wheel", "circle", "analog watch") }
         val hasCableOrMetal = labels.any { it in listOf("cable", "wire", "metal", "cylinder", "hardware", "tool", "electronic device") }
         return when {
-            Regex("""(МПА|КПА|БАР|BAR|MPA|KPA|КГС/СМ|МП\d|ДМ\d|МТП)""").containsMatchIn(txt) ->
-                if (hasDial) "Манометр показывающий" else "Датчик давления / манометр"
-            Regex("""(М/С2|М/С²|MM/S|ММ/С|ГЦ|HZ|ВИБР|АКСЕЛЕРОМЕТР|АР\d|ВК-\d)""").containsMatchIn(txt) ->
-                "Датчик вибрации (вибропреобразователь)"
-            Regex("""(°C|°F|ГРАД|ТСП|ТСМ|ТХА|ТХК|ТЕРМО|TESTO 1|TESTO 9)""").containsMatchIn(txt) ->
-                "Датчик температуры / термометр"
-            Regex("""(%RH|ВЛАЖН|ИВТМ|ИВА-6|TESTO 6)""").containsMatchIn(txt) ->
+            Regex("""(%RH|ВЛАЖН|ИВТМ|ИВА-6|TESTO\s*6)""").containsMatchIn(txt) ->
                 "Термогигрометр"
+            Regex("""(\bМПА\b|\bКПА\b|\bБАР\b|\bBAR\b|\bMPA\b|\bKPA\b|КГС/СМ|МП\d|ДМ\d|МТП)""").containsMatchIn(txt) ->
+                if (hasDial) "Манометр показывающий" else "Датчик давления / манометр"
+            Regex("""(М/С2|М/С²|MM/S|ММ/С|\bГЦ\b|\bHZ\b|ВИБР|АКСЕЛЕРОМЕТР|АР\d|ВК-\d)""").containsMatchIn(txt) ->
+                "Датчик вибрации (вибропреобразователь)"
+            Regex("""(°C|°F|ГРАД|ТСП|ТСМ|ТХА|ТХК|ТЕРМО|TESTO\s*1|TESTO\s*9)""").containsMatchIn(txt) ->
+                "Датчик температуры / термометр"
             Regex("""(М3/Ч|М³/Ч|СГБМ|СГМ|СГД|ВК-G|ГАЗ|РАСХОД)""").containsMatchIn(txt) ->
                 "Счётчик газа / расходомер"
             hasDial -> "Манометр / стрелочный прибор"
@@ -73,22 +73,31 @@ class InstrumentClassifier(private val context: Context) {
             }
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).toString()
-        val req = Request.Builder()
-            .url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey.trim()}")
-            .post(body.toRequestBody("application/json".toMediaType()))
-            .build()
-        val resp = http.newCall(req).execute()
-        val raw = resp.body?.string().orEmpty()
-        if (!resp.isSuccessful) throw Exception("Vision AI HTTP ${resp.code}")
-        val text = JSONObject(raw).getJSONArray("candidates").getJSONObject(0)
-            .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-            .replace("```json", "").replace("```", "").trim()
-        val json = JSONObject(text)
-        AiVisionRecognition(
-            instrumentName = json.optString("name").ifBlank { "Средство измерений" },
-            modelType = json.optString("model").takeIf { it.isNotBlank() },
-            serialNumber = json.optString("serial").takeIf { it.isNotBlank() }
-        )
+        val models = listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash")
+        var lastError = "Vision AI HTTP 404"
+        for (model in models) {
+            val req = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${apiKey.trim()}")
+                .post(body.toRequestBody("application/json".toMediaType()))
+                .build()
+            val resp = http.newCall(req).execute()
+            val raw = resp.body?.string().orEmpty()
+            if (resp.isSuccessful) {
+                val text = JSONObject(raw).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                    .replace("```json", "").replace("```", "").trim()
+                val json = JSONObject(text)
+                return@withContext AiVisionRecognition(
+                    instrumentName = json.optString("name").ifBlank { "Средство измерений" },
+                    modelType = json.optString("model").takeIf { it.isNotBlank() },
+                    serialNumber = json.optString("serial").takeIf { it.isNotBlank() }
+                )
+            }
+            val msg = runCatching { JSONObject(raw).getJSONObject("error").getString("message") }.getOrElse { "HTTP ${resp.code}" }
+            lastError = "$model: $msg"
+            if (resp.code != 404) break
+        }
+        throw Exception(lastError)
     }
     fun close() = labeler.close()
 }
