@@ -50,7 +50,7 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
     }
     private suspend fun queryArshin(serialVariants: List<String>, modelFilter: String?): List<ArshinVriDoc> {
         val fq = mutableListOf("mi.number:(${serialVariants.joinToString(" OR ") { "\"${escapeSolr(it)}\"" }})")
-        if (!modelFilter.isNullOrBlank()) fq.add("mit_notation:*${escapeSolr(modelFilter)}*")
+        if (!modelFilter.isNullOrBlank()) fq.add("mit_notation:*${escapeSolr(modelFilter).replace(" ", "\\ ")}*")
         val res = api.searchVerificationRecords(fq)
         if (!res.isSuccessful) throw IOException("HTTP ${res.code()}")
         return res.body()?.response?.docs.orEmpty()
