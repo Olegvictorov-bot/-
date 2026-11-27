@@ -8,7 +8,7 @@ import java.time.Instant
 import java.util.Locale
 
 sealed class ArshinCheckOutcome {
-    data class FoundSingle(val result: ArshinResultEntity, val verdict: VerificationVerdict) : ArshinCheckOutcome()
+    data class FoundHistory(val latestResult: ArshinResultEntity, val verdict: VerificationVerdict, val allRecords: List<ArshinVriDoc>) : ArshinCheckOutcome()
     data class FoundMultiple(val candidates: List<ArshinVriDoc>) : ArshinCheckOutcome()
     data object NotFound : ArshinCheckOutcome()
     data class Error(val message: String) : ArshinCheckOutcome()
@@ -27,7 +27,7 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
             val entity = mapDocToResultEntity(item.id, doc, item.ocrStampCode)
             val verdict = calculateVerdict(entity)
             dao.saveArshinResultAndUpdateItem(item.id, entity, ArshinSyncStatus.SYNCED, verdict)
-            ArshinCheckOutcome.FoundSingle(entity, verdict)
+            ArshinCheckOutcome.FoundHistory(entity, verdict, listOf(doc))
         } catch (e: Exception) { verifyAndSaveInstrument(item) }
     }
 
@@ -37,7 +37,7 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
         val variants = buildSerialVariants(rawSerial)
         return try {
             val serialQuery = variants.joinToString(" OR ") { "\"${it.replace("\"", "")}\"" }
-            val res = api.searchVerificationRecords(listOf("mi.number:($serialQuery)"), rows = 50)
+            val res = api.searchVerificationRecords(listOf("mi.number:($serialQuery)"), rows = 100)
             if (!res.isSuccessful) {
                 val errBody = res.errorBody()?.string()?.take(120).orEmpty()
                 throw IOException("HTTP ${res.code()} $errBody")
@@ -55,14 +55,17 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
                 dao.updateSyncStatus(item.id, ArshinSyncStatus.NOT_FOUND, VerificationVerdict.EXPIRED)
                 return ArshinCheckOutcome.NotFound
             }
-            val latest = docs.groupBy { "${it.mitNotation.orEmpty()}_${it.serialNumber.orEmpty()}" }
-                .mapNotNull { (_, g) -> g.maxByOrNull { it.verificationDateRaw.orEmpty() } }
-            if (latest.size == 1) {
-                val entity = mapDocToResultEntity(item.id, latest.first(), item.ocrStampCode)
+            val sortedHistory = docs.sortedByDescending { it.verificationDateRaw.orEmpty() }
+            val distinctModels = sortedHistory.map { "${it.mitNotation.orEmpty()}_${it.serialNumber.orEmpty()}" }.distinct()
+            if (distinctModels.size > 1) {
+                ArshinCheckOutcome.FoundMultiple(sortedHistory)
+            } else {
+                val latestDoc = sortedHistory.first()
+                val entity = mapDocToResultEntity(item.id, latestDoc, item.ocrStampCode)
                 val verdict = calculateVerdict(entity)
                 dao.saveArshinResultAndUpdateItem(item.id, entity, ArshinSyncStatus.SYNCED, verdict)
-                ArshinCheckOutcome.FoundSingle(entity, verdict)
-            } else ArshinCheckOutcome.FoundMultiple(latest)
+                ArshinCheckOutcome.FoundHistory(entity, verdict, sortedHistory)
+            }
         } catch (e: Exception) {
             dao.updateSyncStatus(item.id, ArshinSyncStatus.PENDING_SYNC, item.verdict)
             ArshinCheckOutcome.Error(e.localizedMessage ?: "Ошибка связи с ФГИС «Аршин»")
