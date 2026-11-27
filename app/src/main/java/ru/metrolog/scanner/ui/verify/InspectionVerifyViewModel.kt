@@ -142,7 +142,7 @@ class InspectionVerifyViewModel(
         val itemId = _uiState.value.inspectionId ?: return; val ocrStamp = _uiState.value.stampCode
         val sameModelHistory = _uiState.value.multipleMatches.filter { it.mitNotation == doc.mitNotation && it.serialNumber == doc.serialNumber }
         viewModelScope.launch {
-            val arshinStamp = doc.resultDocNum?.let { Regex('''^[СCИI]-([А-ЯA-Z0-9]{2,4})/''', RegexOption.IGNORE_CASE).find(it)?.groupValues?.getOrNull(1)?.uppercase() }
+            val arshinStamp = doc.resultDocNum?.let { Regex("""^[СCИI]-([А-ЯA-Z0-9]{2,4})/""", RegexOption.IGNORE_CASE).find(it)?.groupValues?.getOrNull(1)?.uppercase() }
             val matches = if (ocrStamp.isNotBlank() && arshinStamp != null) ocrStamp.trim().equals(arshinStamp, true) else null
             val res = ArshinResultEntity(inspectionId = itemId, vriId = doc.vriId, regNumber = doc.mitNumber, orgTitle = doc.orgTitle ?: "Не указано", arshinStampCode = arshinStamp ?: doc.stickerNum, verificationDate = doc.verificationDateRaw?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L, validUntilDate = doc.validDateRaw?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }, isApplicable = doc.applicability ?: false, stampMatchesOcr = matches)
             val verdict = when { !res.isApplicable -> VerificationVerdict.EXPIRED; res.validUntilDate != null && res.validUntilDate < System.currentTimeMillis() -> VerificationVerdict.EXPIRED; res.stampMatchesOcr == false -> VerificationVerdict.WARNING; else -> VerificationVerdict.VALID }
