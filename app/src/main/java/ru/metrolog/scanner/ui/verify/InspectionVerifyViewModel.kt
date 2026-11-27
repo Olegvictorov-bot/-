@@ -45,7 +45,7 @@ class InspectionVerifyViewModel(private val ocrProcessor: MlKitOcrProcessor, pri
                 is ArshinCheckOutcome.FoundSingle -> _uiState.update { it.copy(isCheckingArshin = false, arshinResult = outcome.result, verdict = outcome.verdict) }
                 is ArshinCheckOutcome.FoundMultiple -> _uiState.update { it.copy(isCheckingArshin = false, multipleMatches = outcome.candidates) }
                 is ArshinCheckOutcome.NotFound -> _uiState.update { it.copy(isCheckingArshin = false, arshinResult = null, verdict = VerificationVerdict.EXPIRED, statusMessage = "Запись о поверке не найдена во ФГИС «Аршин».") }
-                is ArshinCheckOutcome.Error -> { workManager.enqueueUniqueWork("arshin_sync_${itemEntity.id}", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ArshinSyncWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInputData(workDataOf(ArshinSyncWorker.KEY_INSPECTION_ID to itemEntity.id)).build()); _uiState.update { it.copy(isCheckingArshin = false, isOfflineQueued = true, statusMessage = "Нет связи с «Аршином». Прибор сохранен в очередь и проверится при появлении сети.") } }
+                is ArshinCheckOutcome.Error -> { workManager.enqueueUniqueWork("arshin_sync_${itemEntity.id}", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ArshinSyncWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInputData(workDataOf(ArshinSyncWorker.KEY_INSPECTION_ID to itemEntity.id)).build()); _uiState.update { it.copy(isCheckingArshin = false, isOfflineQueued = true, statusMessage = "Ошибка Аршина: ${outcome.message} (сохранено в очередь)") } }
             }
         }
     }

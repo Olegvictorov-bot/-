@@ -57,7 +57,7 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
     }
     private fun buildSerialVariants(serial: String): List<String> {
         val clean = serial.trim().uppercase(Locale.ROOT)
-        val variants = linkedSetOf(clean)
+        val variants = linkedSetOf(clean); if (clean.contains("/")) variants.add(clean.substringBefore("/"))
         val stripped = clean.trimStart('0')
         if (stripped.isNotEmpty() && stripped != clean) variants.add(stripped)
         if (stripped.all { it.isDigit() } && stripped.length in 4..7) { for (len in (stripped.length + 1)..8) variants.add(stripped.padStart(len, '0')) }
