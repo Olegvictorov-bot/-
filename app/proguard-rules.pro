@@ -1,0 +1,1 @@
+-keep class ru.metrolog.scanner.data.remote.dto.** { *; }

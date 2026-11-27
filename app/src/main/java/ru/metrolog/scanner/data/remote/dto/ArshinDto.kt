@@ -1,0 +1,5 @@
+package ru.metrolog.scanner.data.remote.dto
+import com.google.gson.annotations.SerializedName
+data class ArshinVriResponse(@SerializedName("response") val response: ArshinResponseBody?)
+data class ArshinResponseBody(@SerializedName("numFound") val numFound: Int = 0, @SerializedName("docs") val docs: List<ArshinVriDoc> = emptyList())
+data class ArshinVriDoc(@SerializedName("vri_id") val vriId: String, @SerializedName("org_title") val orgTitle: String?, @SerializedName("mit_number") val mitNumber: String?, @SerializedName("mit_title") val mitTitle: String?, @SerializedName("mit_notation") val mitNotation: String?, @SerializedName("mi.number") val serialNumber: String?, @SerializedName("verification_date") val verificationDateRaw: String?, @SerializedName("valid_date") val validDateRaw: String?, @SerializedName("applicability") val applicability: Boolean?, @SerializedName("result_docnum") val resultDocNum: String?, @SerializedName("sticker_num") val stickerNum: String?, @SerializedName("sign_pass") val signPass: Boolean?, @SerializedName("sign_mi") val signMi: Boolean?)

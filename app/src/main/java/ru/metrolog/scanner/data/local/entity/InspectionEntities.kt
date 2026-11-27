@@ -1,0 +1,12 @@
+package ru.metrolog.scanner.data.local.entity
+import androidx.room.*
+enum class ArshinSyncStatus { DRAFT, PENDING_SYNC, SYNCED, NOT_FOUND, ERROR }
+enum class VerificationVerdict { VALID, WARNING, EXPIRED, UNKNOWN }
+enum class PhotoAngleType { NAMEPLATE, SERIAL_NUMBER, SEAL_STAMP, PASSPORT, OVERVIEW }
+@Entity(tableName = "inspection_items", indices = [Index(value = ["serialNumber"]), Index(value = ["syncStatus"]), Index(value = ["createdAt"])])
+data class InspectionItemEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val instrumentName: String, val modelType: String, val serialNumber: String, val manufactureYear: Int?, val ocrStampCode: String?, val locationNote: String?, val createdAt: Long = System.currentTimeMillis(), val updatedAt: Long = System.currentTimeMillis(), val syncStatus: ArshinSyncStatus = ArshinSyncStatus.DRAFT, val verdict: VerificationVerdict = VerificationVerdict.UNKNOWN)
+@Entity(tableName = "inspection_photos", foreignKeys = [ForeignKey(entity = InspectionItemEntity::class, parentColumns = ["id"], childColumns = ["inspectionId"], onDelete = ForeignKey.CASCADE)], indices = [Index(value = ["inspectionId"])])
+data class InspectionPhotoEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val inspectionId: Long, val localFilePath: String, val angleType: PhotoAngleType = PhotoAngleType.OVERVIEW, val rawOcrText: String?, val extractedSerialCandidate: String?, val extractedStampCandidate: String?, val confidenceScore: Float = 0f, val capturedAt: Long = System.currentTimeMillis())
+@Entity(tableName = "arshin_results", foreignKeys = [ForeignKey(entity = InspectionItemEntity::class, parentColumns = ["id"], childColumns = ["inspectionId"], onDelete = ForeignKey.CASCADE)], indices = [Index(value = ["inspectionId"], unique = true)])
+data class ArshinResultEntity(@PrimaryKey(autoGenerate = true) val id: Long = 0, val inspectionId: Long, val vriId: String, val regNumber: String?, val orgTitle: String, val arshinStampCode: String?, val verificationDate: Long, val validUntilDate: Long?, val isApplicable: Boolean, val stampMatchesOcr: Boolean?, val checkedAt: Long = System.currentTimeMillis())
+data class InspectionFullDetails(@Embedded val item: InspectionItemEntity, @Relation(parentColumn = "id", entityColumn = "inspectionId") val photos: List<InspectionPhotoEntity>, @Relation(parentColumn = "id", entityColumn = "inspectionId") val arshinResult: ArshinResultEntity?)
