@@ -18,7 +18,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
-data class AiVisionRecognition(val instrumentName: String, val modelType: String?, val serialNumber: String?)
+data class AiVisionRecognition(val instrumentName: String, val modelType: String?, val serialNumber: String?, val manufactureYear: Int?)
 
 class InstrumentClassifier(private val context: Context) {
     private val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
@@ -42,8 +42,7 @@ class InstrumentClassifier(private val context: Context) {
         val hasDial = labels.any { it in listOf("clock", "watch", "gauge", "wheel", "circle", "analog watch") }
         val hasCableOrMetal = labels.any { it in listOf("cable", "wire", "metal", "cylinder", "hardware", "tool", "electronic device") }
         return when {
-            Regex("""(%RH|ВЛАЖН|ИВТМ|ИВА-6|TESTO\s*6)""").containsMatchIn(txt) ->
-                "Термогигрометр"
+            Regex("""(%RH|ВЛАЖН|ИВТМ|ИВА-6|TESTO\s*6)""").containsMatchIn(txt) -> "Термогигрометр"
             Regex("""(\bМПА\b|\bКПА\b|\bБАР\b|\bBAR\b|\bMPA\b|\bKPA\b|КГС/СМ|МП\d|ДМ\d|МТП)""").containsMatchIn(txt) ->
                 if (hasDial) "Манометр показывающий" else "Датчик давления / манометр"
             Regex("""(М/С2|М/С²|MM/S|ММ/С|\bГЦ\b|\bHZ\b|ВИБР|АКСЕЛЕРОМЕТР|АР\d|ВК-\d)""").containsMatchIn(txt) ->
@@ -61,11 +60,11 @@ class InstrumentClassifier(private val context: Context) {
     suspend fun recognizeWithGeminiApi(apiKey: String, frames: List<CapturedFrame>): AiVisionRecognition? = withContext(Dispatchers.IO) {
         if (apiKey.isBlank() || frames.isEmpty()) return@withContext null
         val parts = JSONArray().apply {
-            put(JSONObject().put("text", "Ты эксперт-метролог. Определи по фото средство измерений. Ответь СТРОГО валидным JSON без markdown: {\"name\":\"вид прибора по-русски, например Манометр технический или Датчик вибрации\",\"model\":\"тип/модель с шильдика или пусто\",\"serial\":\"заводской номер или пусто\"}"))
+            put(JSONObject().put("text", "Ты эксперт-метролог. Определи по фото средство измерений. Ответь СТРОГО валидным JSON без markdown: {\"name\":\"вид прибора по-русски\",\"model\":\"тип/модель с шильдика или пусто\",\"serial\":\"полный заводской номер включая дробь или пусто\",\"year\":\"год выпуска 4 цифры или пусто\"}"))
             frames.take(2).forEach { f ->
                 BitmapFactory.decodeFile(f.filePath)?.let { bmp ->
                     val baos = ByteArrayOutputStream()
-                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, baos)
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, baos)
                     bmp.recycle()
                     val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
                     put(JSONObject().put("inline_data", JSONObject().put("mime_type", "image/jpeg").put("data", b64)))
@@ -73,8 +72,8 @@ class InstrumentClassifier(private val context: Context) {
             }
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).toString()
-        val models = listOf("gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash")
-        var lastError = "Vision AI HTTP 404"
+        val models = listOf("gemini-3.8-flash", "gemini-3-flash-preview", "gemini-2.5-flash")
+        var lastError = "Vision AI: модель недоступна"
         for (model in models) {
             val req = Request.Builder()
                 .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${apiKey.trim()}")
@@ -90,7 +89,8 @@ class InstrumentClassifier(private val context: Context) {
                 return@withContext AiVisionRecognition(
                     instrumentName = json.optString("name").ifBlank { "Средство измерений" },
                     modelType = json.optString("model").takeIf { it.isNotBlank() },
-                    serialNumber = json.optString("serial").takeIf { it.isNotBlank() }
+                    serialNumber = json.optString("serial").takeIf { it.isNotBlank() },
+                    manufactureYear = json.optString("year").toIntOrNull()
                 )
             }
             val msg = runCatching { JSONObject(raw).getJSONObject("error").getString("message") }.getOrElse { "HTTP ${resp.code}" }
