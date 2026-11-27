@@ -16,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import ru.metrolog.scanner.security.*
+
 @Composable
 fun ActivationScreen(licenseManager: DeviceLicenseManager, onActivated: (UserRole) -> Unit) {
     val clipboard = LocalClipboardManager.current; val deviceId = remember { licenseManager.getShortDeviceId() }
@@ -35,15 +36,19 @@ fun ActivationScreen(licenseManager: DeviceLicenseManager, onActivated: (UserRol
     }
     if (showAdminGen) AdminKeyGeneratorDialog(licenseManager) { showAdminGen = false }
 }
+
 @Composable
 fun AdminKeyGeneratorDialog(licenseManager: DeviceLicenseManager, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current; var targetId by remember { mutableStateOf("") }; var selectedRole by remember { mutableStateOf(UserRole.ENGINEER) }
+    var geminiKey by remember { mutableStateOf(licenseManager.getGeminiApiKey()) }
     val generated = remember(targetId, selectedRole) { if (targetId.trim().replace("-", "").length == 8) licenseManager.generateCodeForDeviceAndRole(targetId, selectedRole) else "" }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Выдача доступа и роли", fontWeight = FontWeight.Bold) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Настройки и выдача доступа", fontWeight = FontWeight.Bold) }, text = {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(value = geminiKey, onValueChange = { geminiKey = it; licenseManager.saveGeminiApiKey(it) }, label = { Text("Gemini API Key (для ИИ-распознавания фото)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            HorizontalDivider()
             OutlinedTextField(value = targetId, onValueChange = { targetId = it.uppercase() }, label = { Text("ID устройства (XXXX-XXXX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             UserRole.entries.forEach { role -> Row(modifier = Modifier.fillMaxWidth().selectable(selected = role == selectedRole, onClick = { selectedRole = role }, role = Role.RadioButton).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = role == selectedRole, onClick = null); Spacer(modifier = Modifier.width(8.dp)); Column { Text(role.title, fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(role.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
             if (generated.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) { Row(modifier = Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) { Text(generated, fontWeight = FontWeight.Bold, fontSize = 18.sp); IconButton(onClick = { clipboard.setText(AnnotatedString(generated)) }) { Icon(Icons.Default.ContentCopy, null) } } }
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Закрыть") } })
+    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Сохранить и закрыть") } })
 }

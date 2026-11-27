@@ -35,8 +35,10 @@ import kotlinx.coroutines.*
 import ru.metrolog.scanner.data.local.entity.PhotoAngleType
 import java.io.*
 import java.util.concurrent.TimeUnit
+
 data class CapturedFrame(val id: Long = System.nanoTime(), val fileUri: Uri, val filePath: String, val angleType: PhotoAngleType)
-fun PhotoAngleType.shortTitle(): String = when (this) { PhotoAngleType.NAMEPLATE -> "Фото СИ"; PhotoAngleType.PASSPORT -> "Фото документов"; PhotoAngleType.OVERVIEW -> "Общий вид" }
+fun PhotoAngleType.shortTitle(): String = if (this == PhotoAngleType.PASSPORT) "Фото документов" else "Фото СИ"
+
 @Composable
 fun SerialCameraScreen(onBack: () -> Unit, onFinishSeries: (List<CapturedFrame>) -> Unit) {
     val context = LocalContext.current; val lifecycleOwner = LocalLifecycleOwner.current
@@ -52,7 +54,8 @@ fun SerialCameraScreen(onBack: () -> Unit, onFinishSeries: (List<CapturedFrame>)
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { offset -> focusPoint = offset; val pt = previewView.meteringPointFactory.createPoint(offset.x, offset.y); cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE).setAutoCancelDuration(3, TimeUnit.SECONDS).build()) } })
         focusPoint?.let { pt -> Box(modifier = Modifier.offset(x = (pt.x / context.resources.displayMetrics.density).dp - 32.dp, y = (pt.y / context.resources.displayMetrics.density).dp - 32.dp).size(64.dp).border(2.dp, Color(0xFFFFD600), CircleShape)) }
         Box(modifier = Modifier.align(Alignment.Center).padding(bottom = 110.dp).fillMaxWidth(0.84f).height(190.dp).border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(16.dp))) {
-            Text("if (selectedAngle == PhotoAngleType.PASSPORT) "Снимите паспорт, формуляр или свидетельство" else "Наведите на шильдик, номер или клеймо СИ"", color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
+            val hint = if (selectedAngle == PhotoAngleType.PASSPORT) "Снимите паспорт, формуляр или свидетельство" else "Снимите прибор, шкалу, шильдик или клеймо"
+            Text(hint, color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
         }
         Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack, modifier = Modifier.background(Color.Black.copy(alpha = 0.5f), CircleShape)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
@@ -62,8 +65,10 @@ fun SerialCameraScreen(onBack: () -> Unit, onFinishSeries: (List<CapturedFrame>)
             }
         }
         Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).navigationBarsPadding().padding(top = 10.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(PhotoAngleType.NAMEPLATE, PhotoAngleType.PASSPORT)) { angle -> FilterChip(selected = selectedAngle == angle, onClick = { selectedAngle = angle }, label = { Text(angle.shortTitle(), fontSize = 12.sp) }, colors = FilterChipDefaults.filterChipColors(containerColor = Color.White.copy(alpha = 0.12f), labelColor = Color.White, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = Color.White), border = null) }
+            Row(modifier = Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(PhotoAngleType.NAMEPLATE, PhotoAngleType.PASSPORT).forEach { angle ->
+                    FilterChip(selected = selectedAngle == angle, onClick = { selectedAngle = angle }, label = { Text(angle.shortTitle(), fontSize = 13.sp, fontWeight = FontWeight.Medium) }, colors = FilterChipDefaults.filterChipColors(containerColor = Color.White.copy(alpha = 0.14f), labelColor = Color.White, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = Color.White), border = null)
+                }
             }
             Spacer(modifier = Modifier.height(10.dp))
             AnimatedVisibility(visible = capturedFrames.isNotEmpty()) {
@@ -78,7 +83,7 @@ fun SerialCameraScreen(onBack: () -> Unit, onFinishSeries: (List<CapturedFrame>)
                 }
             }
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                Surface(onClick = { if (!isCapturing) { isCapturing = true; val cur = selectedAngle; takeCompressedPhoto(context, imageCapture, cur, { f -> capturedFrames.add(f);  isCapturing = false }, { isCapturing = false }) } }, modifier = Modifier.size(72.dp).align(Alignment.Center), shape = CircleShape, color = Color.White, border = BorderStroke(4.dp, Color.Gray)) { if (isCapturing) Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp) } }
+                Surface(onClick = { if (!isCapturing) { isCapturing = true; val cur = selectedAngle; takeCompressedPhoto(context, imageCapture, cur, { f -> capturedFrames.add(f); isCapturing = false }, { isCapturing = false }) } }, modifier = Modifier.size(72.dp).align(Alignment.Center), shape = CircleShape, color = Color.White, border = BorderStroke(4.dp, Color.Gray)) { if (isCapturing) Box(contentAlignment = Alignment.Center) { CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 3.dp) } }
                 if (capturedFrames.isNotEmpty()) { Button(onClick = { if (isTorchEnabled) cameraControl?.enableTorch(false); onFinishSeries(capturedFrames.toList()) }, modifier = Modifier.align(Alignment.CenterEnd), shape = RoundedCornerShape(12.dp)) { Text("Далее (${capturedFrames.size})", fontWeight = FontWeight.Bold); Spacer(modifier = Modifier.width(4.dp)); Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(18.dp)) } }
             }
         }
