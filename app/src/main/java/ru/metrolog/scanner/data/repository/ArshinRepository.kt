@@ -37,17 +37,19 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
         val variants = buildSerialVariants(rawSerial)
         return try {
             val serialQuery = variants.joinToString(" OR ") { "\"${it.replace("\"", "")}\"" }
-            val fq = listOf("mi.number:($serialQuery)")
-            val res = api.searchVerificationRecords(fq)
+            val res = api.searchVerificationRecords(listOf("mi.number:($serialQuery)"), rows = 50)
             if (!res.isSuccessful) {
                 val errBody = res.errorBody()?.string()?.take(120).orEmpty()
                 throw IOException("HTTP ${res.code()} $errBody")
             }
             var docs = res.body()?.response?.docs.orEmpty()
             val normModel = normalizeCyrillicLookalikes(item.modelType.trim())
-            if (docs.size > 1 && normModel.isNotBlank()) {
-                val filtered = docs.filter { normalizeCyrillicLookalikes(it.mitNotation.orEmpty()).contains(normModel, true) || normalizeCyrillicLookalikes(it.mitTitle.orEmpty()).contains(normModel, true) }
-                if (filtered.isNotEmpty()) docs = filtered
+            if (normModel.isNotBlank() && docs.isNotEmpty()) {
+                val tokens = normModel.split(Regex("""[\s\-/]+""")).filter { it.length >= 2 }
+                docs = docs.filter { doc ->
+                    val hay = normalizeCyrillicLookalikes("${doc.mitNotation.orEmpty()} ${doc.mitTitle.orEmpty()}")
+                    hay.contains(normModel, true) || (tokens.isNotEmpty() && tokens.all { hay.contains(it, true) })
+                }
             }
             if (docs.isEmpty()) {
                 dao.updateSyncStatus(item.id, ArshinSyncStatus.NOT_FOUND, VerificationVerdict.EXPIRED)
@@ -70,7 +72,11 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
     private fun buildSerialVariants(serial: String): List<String> {
         val clean = serial.trim().uppercase(Locale.ROOT)
         val variants = linkedSetOf(clean)
-        if (clean.contains("/")) variants.add(clean.substringBefore("/"))
+        if (clean.contains("/")) {
+            variants.add(clean.substringBefore("/"))
+            variants.add(clean.replace("/", " "))
+            variants.add(clean.replace("/", "-"))
+        }
         val stripped = clean.trimStart('0')
         if (stripped.isNotEmpty() && stripped != clean) variants.add(stripped)
         if (stripped.all { it.isDigit() } && stripped.length in 4..7) {
