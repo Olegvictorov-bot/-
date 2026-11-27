@@ -37,77 +37,7 @@ class InspectionVerifyViewModel(
     private val processedOcrCache = mutableMapOf<Long, FrameOcrResult>()
 
     fun resetForNewScan() { processedOcrCache.clear(); _uiState.value = InspectionVerifyUiState() }
-    fun loadExistingInspection(inspectionId: Long) {
-        viewModelScope.launch {
-            val d = inspectionDao.getInspectionDetailsById(inspectionId) ?: return@launch; processedOcrCache.clear()
-            _uiState.value = InspectionVerifyUiState(
-                inspectionId = d.item.id, frames = d.photos.map { CapturedFrame(it.id, Uri.fromFile(File(it.localFilePath)), it.localFilePath, it.angleType) },
-                instrumentName = d.item.instrumentName, modelType = d.item.modelType, serialNumber = d.item.serialNumber,
-                stampCode = d.item.ocrStampCode.orEmpty(), locationNote = d.item.locationNote.orEmpty(),
-                activeRuleWarning = InstrumentRulesCatalog.evaluateModel(d.item.modelType), verdict = d.item.verdict,
-                arshinResult = d.arshinResult, isOfflineQueued = d.item.syncStatus == ArshinSyncStatus.PENDING_SYNC
-            )
-        }
-    }
 
-    fun onFramesCaptured(newFrames: List<CapturedFrame>) {
-        if (newFrames.isEmpty()) return
-        val combined = (_uiState.value.frames + newFrames).distinctBy { it.id }
-        _uiState.update { it.copy(frames = combined, isOcrProcessing = true, statusMessage = null) }
-        viewModelScope.launch {
-            try {
-                val uncached = combined.filter { it.id !in processedOcrCache }
-                val qr = barcodeProcessor.scanFrames(uncached)
-                ocrProcessor.processFrames(uncached).forEach { processedOcrCache[it.photoId] = it }
-                val allOcr = combined.mapNotNull { processedOcrCache[it.id] }
-                val fused = fusionEngine.fuse(allOcr)
-                val detectedCategory = classifier.classifyOffline(combined, allOcr.flatMap { f -> f.lines.map { it.text } })
-                _uiState.update { cur ->
-                    val name = if (cur.instrumentName.isBlank() || cur.instrumentName == "Средство измерений") detectedCategory else cur.instrumentName
-                    val m
-
-sed -i 's/fun getCurrentRole()/fun saveGeminiApiKey(k: String) = prefs.edit().putString("gemini_key", k.trim()).apply()\n    fun getGeminiApiKey(): String = prefs.getString("gemini_key", "") ?: ""\n    fun getCurrentRole()/g' app/src/main/java/ru/metrolog/scanner/security/DeviceLicenseManager.kt
-
-cat << 'EOF' > app/src/main/java/ru/metrolog/scanner/ui/verify/InspectionVerifyViewModel.kt
-package ru.metrolog.scanner.ui.verify
-import android.net.Uri
-import androidx.lifecycle.*
-import androidx.work.*
-import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
-import ru.metrolog.scanner.data.local.dao.InspectionDao
-import ru.metrolog.scanner.data.local.entity.*
-import ru.metrolog.scanner.data.remote.dto.ArshinVriDoc
-import ru.metrolog.scanner.data.repository.*
-import ru.metrolog.scanner.domain.ocr.*
-import ru.metrolog.scanner.domain.rules.*
-import ru.metrolog.scanner.security.DeviceLicenseManager
-import ru.metrolog.scanner.ui.camera.CapturedFrame
-import ru.metrolog.scanner.worker.ArshinSyncWorker
-import java.io.File
-import java.time.Instant
-
-data class InspectionVerifyUiState(
-    val inspectionId: Long? = null, val frames: List<CapturedFrame> = emptyList(),
-    val isOcrProcessing: Boolean = false, val isAiRecognizing: Boolean = false, val isCheckingArshin: Boolean = false,
-    val instrumentName: String = "", val modelType: String = "", val modelCandidates: List<FieldCandidate> = emptyList(),
-    val serialNumber: String = "", val serialCandidates: List<FieldCandidate> = emptyList(),
-    val stampCode: String = "", val stampCandidates: List<FieldCandidate> = emptyList(),
-    val locationNote: String = "", val detectedQrVriId: String? = null, val activeRuleWarning: InstrumentFieldRule? = null,
-    val verdict: VerificationVerdict = VerificationVerdict.UNKNOWN, val arshinResult: ArshinResultEntity? = null,
-    val multipleMatches: List<ArshinVriDoc> = emptyList(), val statusMessage: String? = null, val isOfflineQueued: Boolean = false
-)
-
-class InspectionVerifyViewModel(
-    private val ocrProcessor: MlKitOcrProcessor, private val barcodeProcessor: BarcodeScannerProcessor,
-    private val fusionEngine: MultiFrameOcrFusionEngine, private val classifier: InstrumentClassifier,
-    private val licenseManager: DeviceLicenseManager, private val arshinRepository: ArshinRepository,
-    private val inspectionDao: InspectionDao, private val workManager: WorkManager
-) : ViewModel() {
-    private val _uiState = MutableStateFlow(InspectionVerifyUiState()); val uiState: StateFlow<InspectionVerifyUiState> = _uiState.asStateFlow()
-    private val processedOcrCache = mutableMapOf<Long, FrameOcrResult>()
-
-    fun resetForNewScan() { processedOcrCache.clear(); _uiState.value = InspectionVerifyUiState() }
     fun loadExistingInspection(inspectionId: Long) {
         viewModelScope.launch {
             val d = inspectionDao.getInspectionDetailsById(inspectionId) ?: return@launch; processedOcrCache.clear()
@@ -147,7 +77,9 @@ class InspectionVerifyViewModel(
                     )
                 }
                 persistDraftToDatabase(combined, allOcr, fused.manufactureYear)
-            } catch (e: Exception) { _uiState.update { it.copy(isOcrProcessing = false, statusMessage = "Ошибка анализа фото: ${e.localizedMessage}") } }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isOcrProcessing = false, statusMessage = "Ошибка анализа фото: ${e.localizedMessage}") }
+            }
         }
     }
 
@@ -173,8 +105,12 @@ class InspectionVerifyViewModel(
                         )
                     }
                     saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT)
-                } else _uiState.update { it.copy(isAiRecognizing = false) }
-            } catch (e: Exception) { _uiState.update { it.copy(isAiRecognizing = false, statusMessage = "Ошибка Vision AI: ${e.localizedMessage}") } }
+                } else {
+                    _uiState.update { it.copy(isAiRecognizing = false) }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(isAiRecognizing = false, statusMessage = "Ошибка Vision AI: ${e.localizedMessage}") }
+            }
         }
     }
 
