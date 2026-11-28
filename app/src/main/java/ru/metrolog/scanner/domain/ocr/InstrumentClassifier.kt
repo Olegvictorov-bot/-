@@ -72,14 +72,19 @@ class InstrumentClassifier(private val context: Context) {
             }
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).toString()
-        val models = listOf("gemini-3-flash-preview", "gemini-2.5-flash")
-        var lastError = "Vision AI: модель недоступна"
-        for (model in models) {
-            val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                    .header("x-goog-api-key", apiKey.trim())
-                .post(body.toRequestBody("application/json".toMediaType()))
-                .build()
+            val cleanKey = apiKey.trim()
+            val models = listOf("gemini-2.5-flash", "gemini-2.0-flash")
+            var lastError = "Vision AI: модель недоступна"
+            for (model in models) {
+                val reqBuilder = Request.Builder().post(body.toRequestBody("application/json".toMediaType()))
+                if (cleanKey.startsWith("AQ.")) {
+                    reqBuilder
+                        .url("https://aiplatform.googleapis.com/v1/publishers/google/models/$model:generateContent?key=$cleanKey")
+                        .header("x-goog-api-key", cleanKey)
+                } else {
+                    reqBuilder.url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$cleanKey")
+                }
+                val req = reqBuilder.build()
             val resp = http.newCall(req).execute()
             val raw = resp.body?.string().orEmpty()
             if (resp.isSuccessful) {

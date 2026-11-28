@@ -121,14 +121,21 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
                 throw IOException("HTTP ${res.code()} $errBody")
             }
             var docs = res.body()?.response?.docs.orEmpty()
-            val normModel = normalizeCyrillicLookalikes(item.modelType.trim())
-            if (normModel.isNotBlank() && docs.isNotEmpty()) {
-                val tokens = normModel.split(Regex("""[\s\-/]+""")).filter { it.length >= 2 }
-                docs = docs.filter { doc ->
-                    val hay = normalizeCyrillicLookalikes("${doc.mitNotation.orEmpty()} ${doc.mitTitle.orEmpty()}")
-                    hay.contains(normModel, true) || (tokens.isNotEmpty() && tokens.all { hay.contains(it, true) })
-                }
+        val rawModel = item.modelType.trim()
+        val normModel = normalizeCyrillicLookalikes(rawModel)
+        if (rawModel.isNotBlank() && docs.isNotEmpty()) {
+            val rawTokens = rawModel.split(Regex("""[\s\-/]+""")).filter { it.length >= 2 }
+            val normTokens = normModel.split(Regex("""[\s\-/]+""")).filter { it.length >= 2 }
+            val filtered = docs.filter { doc ->
+                val rawHay = "${doc.mitNotation.orEmpty()} ${doc.mitTitle.orEmpty()}"
+                val normHay = normalizeCyrillicLookalikes(rawHay)
+                rawHay.contains(rawModel, true) ||
+                    normHay.contains(normModel, true) ||
+                    (rawTokens.isNotEmpty() && rawTokens.all { rawHay.contains(it, true) }) ||
+                    (normTokens.isNotEmpty() && normTokens.all { normHay.contains(it, true) })
             }
+            if (filtered.isNotEmpty()) docs = filtered
+        }
             if (docs.isEmpty()) {
                 dao.updateSyncStatus(item.id, ArshinSyncStatus.NOT_FOUND, VerificationVerdict.EXPIRED)
                 return ArshinCheckOutcome.NotFound
