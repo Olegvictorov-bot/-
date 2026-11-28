@@ -42,6 +42,6 @@ class DeviceLicenseManager(private val context: Context) {
         }.start()
     }
 
-    fun getGeminiApiKey(): String = prefs.getString("gemini_key", "AQ.Ab8RN6KL9Cz61cTkB1z2s-2Oe0vIsqC7vX6BEmol8H_ac0Riaw")?.ifBlank { "AQ.Ab8RN6KL9Cz61cTkB1z2s-2Oe0vIsqC7vX6BEmol8H_ac0Riaw" } ?: "AQ.Ab8RN6KL9Cz61cTkB1z2s-2Oe0vIsqC7vX6BEmol8H_ac0Riaw"
+    fun getGeminiApiKey(): String = prefs.getString("gemini_key", "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew")?.ifBlank { "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew" } ?: "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew"
     fun getCurrentRole(): UserRole? { val code = prefs.getString("code", null) ?: return null; val dev = prefs.getString("dev", null) ?: return null; val rName = prefs.getString("role", null) ?: return null; val curId = getShortDeviceId(); if (dev != curId) return null; val role = runCatching { UserRole.valueOf(rName) }.getOrNull() ?: return null; return if (code == generateCodeForDeviceAndRole(curId, role).replace("-", "")) role else null }
 }

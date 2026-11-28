@@ -16,7 +16,7 @@ interface ArshinApiService {
     suspend fun searchVerificationRecords(
         @Query("fq") filterQueries: List<String>,
         @Query("q") query: String = "*:*",
-        @Query("fl") fields: String = "vri_id,org_title,mit_number,mit_title,mit_notation,mi.number,verification_date,valid_date,applicability,result_docnum,sticker_num",
+        @Query("fl") fields: String = "vri_id,org_title,mit_number,mit_title,mit_notation,mi.mitnumber,mi.mitlevel,mi.mittype,mi.modification,mi.number,verification_date,valid_date,applicability,result_docnum,sticker_num",
         @Query("rows") rows: Int = 20,
         @Query("wt") format: String = "json"
     ): Response<ArshinVriResponse>
