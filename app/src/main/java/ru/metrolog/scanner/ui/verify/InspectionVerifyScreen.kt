@@ -39,9 +39,17 @@ import java.util.*
 fun InspectionVerifyScreen(
     state: InspectionVerifyUiState,
     userRole: UserRole,
-    onBack: () -> Unit, onAddMorePhotos: () -> Unit, onInstrumentNameChange: (String) -> Unit, onModelTypeChange: (String) -> Unit, onSerialNumberChange: (String) -> Unit, onSelectGrsi: (GrsiRegistryInfo?) -> Unit, onAiRecognizeClick: () -> Unit, onVerifyInArshinClick: () -> Unit, onSelectMultipleCandidate: (ArshinVriDoc) -> Unit, onRequestExportDetails: suspend () -> InspectionFullDetails?,()
-)
-{
+    onBack: () -> Unit,
+    onAddMorePhotos: () -> Unit,
+    onInstrumentNameChange: (String) -> Unit,
+    onModelTypeChange: (String) -> Unit,
+    onSerialNumberChange: (String) -> Unit,
+    onSelectGrsi: (GrsiRegistryInfo?) -> Unit,
+    onAiRecognizeClick: () -> Unit,
+    onVerifyInArshinClick: () -> Unit,
+    onSelectMultipleCandidate: (ArshinVriDoc) -> Unit,
+    onRequestExportDetails: suspend () -> InspectionFullDetails?
+) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); var zoomedFrame by remember { mutableStateOf<CapturedFrame?>(null) }
     Scaffold(topBar = { TopAppBar(title = { Text("Проверка данных СИ", fontWeight = FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }, actions = { if (userRole != UserRole.VIEWER && state.inspectionId != null) IconButton(onClick = { scope.launch { onRequestExportDetails()?.let { InspectionPdfExporter.exportAndSharePdf(context, it) } } }) { Icon(Icons.Default.PictureAsPdf, null) } }) }) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
