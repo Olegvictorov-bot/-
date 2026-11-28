@@ -70,11 +70,11 @@ fun InspectionVerifyScreen(
                     OutlinedTextField(value = state.instrumentName, onValueChange = onInstrumentNameChange, label = { Text("Вид СИ (наименование)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
                     OcrDropdownField("Тип / модификация СИ", state.modelType, state.modelCandidates, onModelTypeChange)
                     OcrDropdownField("Заводской номер *", state.serialNumber, state.serialCandidates, onSerialNumberChange, bold = true)
-                    GrsiDropdownField(state.grsiOptions, state.selectedGrsi, state.manufactureYear, onSelectGrsi)
+                GrsiDropdownField(state.grsiOptions, state.selectedGrsi, state.manufactureYear, { _ -> })
                 }
             }
-            state.selectedGrsi?.let { grsi ->
-                GrsiDocsCard(grsi) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            state.selectedGrsiInfo?.let { grsi ->
+                    GrsiDocsCard(grsi) { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
             }
             Button(onClick = onVerifyInArshinClick, enabled = (state.serialNumber.isNotBlank() || state.detectedQrVriId != null) && !state.isCheckingArshin, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
                 if (state.isCheckingArshin) { CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.5.dp); Spacer(modifier = Modifier.width(10.dp)); Text("Запрос в ФГИС «Аршин»...") } else { Icon(Icons.Default.VerifiedUser, null); Spacer(modifier = Modifier.width(8.dp)); Text("Проверить поверку в «Аршине»", fontWeight = FontWeight.Bold) }
