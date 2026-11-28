@@ -14,6 +14,10 @@ import ru.metrolog.scanner.ui.camera.SerialCameraScreen
 import ru.metrolog.scanner.ui.journal.InspectionJournalScreen
 import ru.metrolog.scanner.ui.security.ActivationScreen
 import ru.metrolog.scanner.ui.verify.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 
 @Composable
 fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: InspectionDao, verifyViewModel: InspectionVerifyViewModel) {
@@ -26,6 +30,7 @@ fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: Inspectio
         composable("activation") { ActivationScreen(licenseManager) { role -> currentRole = role; navController.navigate("journal") { popUpTo("activation") { inclusive = true } } } }
         composable("journal") { InspectionJournalScreen(inspections, currentRole ?: UserRole.VIEWER, licenseManager, { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { verifyViewModel.resetForNewScan(); navController.navigate("camera") } else camPerm.launch(Manifest.permission.CAMERA) }, { frames -> verifyViewModel.resetForNewScan(); verifyViewModel.onFramesCaptured(frames); navController.navigate("verify") }, { id -> verifyViewModel.loadExistingInspection(id); navController.navigate("verify") }, { id -> scope.launch { inspectionDao.deleteInspectionById(id) } }) }
         composable("camera") { SerialCameraScreen({ navController.popBackStack() }, { frames -> verifyViewModel.onFramesCaptured(frames); navController.navigate("verify") { popUpTo("camera") { inclusive = true } } }) }
+        composable("about") { AboutProgramScreen(onBack = { navController.popBackStack() }) }
         composable("verify") { InspectionVerifyScreen(verifyState, currentRole ?: UserRole.VIEWER, { navController.popBackStack("journal", inclusive = false) }, { navController.navigate("camera") }, verifyViewModel::onInstrumentNameChanged, verifyViewModel::onModelTypeChanged, verifyViewModel::onSerialNumberChanged, verifyViewModel::onStampCodeChanged, verifyViewModel::onLocationNoteChanged, verifyViewModel::recognizeWithAiVision, verifyViewModel::verifyInArshin, verifyViewModel::onSelectMultipleCandidate, verifyViewModel::getFullDetailsForExport) }
     }
 }

@@ -10,6 +10,8 @@ import ru.metrolog.scanner.data.remote.dto.ArshinVriDoc
 import ru.metrolog.scanner.data.repository.*
 import ru.metrolog.scanner.domain.ocr.*
 import ru.metrolog.scanner.domain.rules.*
+import ru.metrolog.scanner.domain.rules.MetrologyAuditEngine
+import ru.metrolog.scanner.domain.rules.AuditFinding
 import ru.metrolog.scanner.security.DeviceLicenseManager
 import ru.metrolog.scanner.ui.camera.CapturedFrame
 import ru.metrolog.scanner.worker.ArshinSyncWorker
@@ -25,6 +27,7 @@ data class InspectionVerifyUiState(
     val locationNote: String = "", val detectedQrVriId: String? = null, val activeRuleWarning: InstrumentFieldRule? = null,
     val verdict: VerificationVerdict = VerificationVerdict.UNKNOWN, val arshinResult: ArshinResultEntity? = null,
     val arshinHistory: List<ArshinVriDoc> = emptyList(),
+    val auditFindings: List<AuditFinding> = emptyList(),
     val multipleMatches: List<ArshinVriDoc> = emptyList(), val statusMessage: String? = null, val isOfflineQueued: Boolean = false
 )
 
