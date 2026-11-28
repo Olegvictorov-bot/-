@@ -76,7 +76,8 @@ class InstrumentClassifier(private val context: Context) {
         var lastError = "Vision AI: модель недоступна"
         for (model in models) {
             val req = Request.Builder()
-                .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=${apiKey.trim()}")
+                .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                    .header("x-goog-api-key", apiKey.trim())
                 .post(body.toRequestBody("application/json".toMediaType()))
                 .build()
             val resp = http.newCall(req).execute()
