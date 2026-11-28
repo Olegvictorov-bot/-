@@ -31,6 +31,16 @@ fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: Inspectio
         composable("journal") { InspectionJournalScreen(inspections, currentRole ?: UserRole.VIEWER, licenseManager, { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { verifyViewModel.resetForNewScan(); navController.navigate("camera") } else camPerm.launch(Manifest.permission.CAMERA) }, { frames -> verifyViewModel.resetForNewScan(); verifyViewModel.onFramesCaptured(frames); navController.navigate("verify") }, { id -> verifyViewModel.loadExistingInspection(id); navController.navigate("verify") }, { id -> scope.launch { inspectionDao.deleteInspectionById(id) } }) }
         composable("camera") { SerialCameraScreen({ navController.popBackStack() }, { frames -> verifyViewModel.onFramesCaptured(frames); navController.navigate("verify") { popUpTo("camera") { inclusive = true } } }) }
         composable("about") { AboutProgramScreen(onBack = { navController.popBackStack() }) }
-        composable("verify") { InspectionVerifyScreen(verifyState, currentRole ?: UserRole.VIEWER, { navController.popBackStack("journal", inclusive = false) }, { navController.navigate("camera") }, verifyViewModel::onInstrumentNameChanged, verifyViewModel::onModelTypeChanged, verifyViewModel::onSerialNumberChanged, verifyViewModel::recognizeWithAiVision, verifyViewModel::onSelectMultipleCandidate) }
+        composable("verify") { InspectionVerifyScreen(
+                state = verifyState,
+                userRole = currentRole ?: UserRole.VIEWER,
+                onBack = { navController.popBackStack("journal", inclusive = false) },
+                onAddMorePhotos = { navController.navigate("camera") },
+                onInstrumentNameChange = verifyViewModel::onInstrumentNameChanged,
+                onModelTypeChange = verifyViewModel::onModelTypeChanged,
+                onSerialNumberChange = verifyViewModel::onSerialNumberChanged,
+                onSelectGrsi = { _ -> },
+                onAiRecognizeClick = verifyViewModel::recognizeWithAiVision
+            ) }
     }
 }
