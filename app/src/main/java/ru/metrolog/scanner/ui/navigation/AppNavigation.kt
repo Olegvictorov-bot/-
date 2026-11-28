@@ -40,7 +40,10 @@ fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: Inspectio
                 onModelTypeChange = verifyViewModel::onModelTypeChanged,
                 onSerialNumberChange = verifyViewModel::onSerialNumberChanged,
                 onSelectGrsi = { _ -> },
-                onAiRecognizeClick = verifyViewModel::recognizeWithAiVision
+                onAiRecognizeClick = verifyViewModel::recognizeWithAiVision,
+                    onVerifyInArshinClick = verifyViewModel::verifyInArshin,
+                    onSelectMultipleCandidate = verifyViewModel::onSelectMultipleCandidate,
+                    onRequestExportDetails = verifyViewModel::getFullDetailsForExport
             ) }
     }
 }

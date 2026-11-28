@@ -46,9 +46,9 @@ fun InspectionVerifyScreen(
     onSerialNumberChange: (String) -> Unit,
     onSelectGrsi: (GrsiRegistryInfo?) -> Unit,
     onAiRecognizeClick: () -> Unit,
-    onVerifyInArshinClick: () -> Unit,
-    onSelectMultipleCandidate: (ArshinVriDoc) -> Unit,
-    onRequestExportDetails: suspend () -> InspectionFullDetails?
+    onVerifyInArshinClick: () -> Unit = {},
+    onSelectMultipleCandidate: (ArshinVriDoc) -> Unit = {},
+    onRequestExportDetails: suspend () -> InspectionFullDetails? = { null }
 ) {
     val context = LocalContext.current; val scope = rememberCoroutineScope(); var zoomedFrame by remember { mutableStateOf<CapturedFrame?>(null) }
     Scaffold(topBar = { TopAppBar(title = { Text("Проверка данных СИ", fontWeight = FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null) } }, actions = { if (userRole != UserRole.VIEWER && state.inspectionId != null) IconButton(onClick = { scope.launch { onRequestExportDetails()?.let { InspectionPdfExporter.exportAndSharePdf(context, it) } } }) { Icon(Icons.Default.PictureAsPdf, null) } }) }) { padding ->
@@ -57,7 +57,7 @@ fun InspectionVerifyScreen(
                 items(state.frames, key = { it.id }) { frame -> Box(modifier = Modifier.size(84.dp, 100.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clickable { zoomedFrame = frame }) { AsyncImage(model = frame.fileUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()); Text(frame.angleType.shortTitle(), color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 2.dp)) } }
                 item { Box(modifier = Modifier.size(84.dp, 100.dp).clip(RoundedCornerShape(12.dp)).border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).clickable { onAddMorePhotos() }, contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary); Text("Ещё кадр", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) } } }
             }
-            if (state.isOcrProcessing || state.isAiRecognizing || state.isSearchingGrsi) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (state.isOcrProcessing || state.isAiRecognizing || false) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             if (state.frames.isNotEmpty()) {
                 OutlinedButton(onClick = onAiRecognizeClick, enabled = !state.isAiRecognizing, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(18.dp)); Spacer(modifier = Modifier.width(8.dp))
@@ -70,7 +70,7 @@ fun InspectionVerifyScreen(
                     OutlinedTextField(value = state.instrumentName, onValueChange = onInstrumentNameChange, label = { Text("Вид СИ (наименование)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
                     OcrDropdownField("Тип / модификация СИ", state.modelType, state.modelCandidates, onModelTypeChange)
                     OcrDropdownField("Заводской номер *", state.serialNumber, state.serialCandidates, onSerialNumberChange, bold = true)
-                OutlinedTextField(value = state.selectedGrsi ?: "", onValueChange = { _ -> }, label = { Text("Номер ГРСИ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = "" ?: "", onValueChange = { _ -> }, label = { Text("Номер ГРСИ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 }
             }
                 Spacer(modifier = Modifier.height(4.dp))
