@@ -72,7 +72,7 @@ class InstrumentClassifier(private val context: Context) {
             }
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).toString()
-        val models = listOf("gemini-3.8-flash", "gemini-3-flash-preview", "gemini-2.5-flash")
+        val models = listOf("gemini-3-flash-preview", "gemini-2.5-flash")
         var lastError = "Vision AI: модель недоступна"
         for (model in models) {
             val req = Request.Builder()
