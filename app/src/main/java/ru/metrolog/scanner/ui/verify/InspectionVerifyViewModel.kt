@@ -37,7 +37,7 @@ class InspectionVerifyViewModel(
     private val licenseManager: DeviceLicenseManager, private val arshinRepository: ArshinRepository,
     private val inspectionDao: InspectionDao, private val workManager: WorkManager
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(InspectionVerifyUiState()); val _uiState: StateFlow<InspectionVerifyUiState> = _uiState.asStateFlow()
+    private val _uiState = MutableStateFlow(InspectionVerifyUiState()); val uiState: StateFlow<InspectionVerifyUiState> = _uiState.asStateFlow()
     private val processedOcrCache = mutableMapOf<Long, FrameOcrResult>()
 
     fun resetForNewScan() { processedOcrCache.clear(); _uiState.value = InspectionVerifyUiState() }
