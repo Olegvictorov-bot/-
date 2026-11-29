@@ -39,7 +39,7 @@ fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: Inspectio
                 onInstrumentNameChange = verifyViewModel::onInstrumentNameChanged,
                 onModelTypeChange = verifyViewModel::onModelTypeChanged,
                 onSerialNumberChange = verifyViewModel::onSerialNumberChanged,
-                onSelectGrsi = { _ -> },
+                onSelectGrsi = verifyViewModel::onSelectGrsi,
                 onAiRecognizeClick = verifyViewModel::recognizeWithAiVision,
                     onVerifyInArshinClick = verifyViewModel::verifyInArshin,
                     onSelectMultipleCandidate = verifyViewModel::onSelectMultipleCandidate,

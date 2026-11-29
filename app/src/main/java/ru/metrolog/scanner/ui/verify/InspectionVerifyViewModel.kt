@@ -28,7 +28,7 @@ data class InspectionVerifyUiState(
     val verdict: VerificationVerdict = VerificationVerdict.UNKNOWN, val arshinResult: ArshinResultEntity? = null,
     val arshinHistory: List<ArshinVriDoc> = emptyList(),
     val auditFindings: List<AuditFinding> = emptyList(),
-    val multipleMatches: List<ArshinVriDoc> = emptyList(), val statusMessage: String? = null, val isOfflineQueued: Boolean = false
+    val multipleMatches: List<ArshinVriDoc> = emptyList(), val grsiOptions: List<GrsiRegistryInfo> = emptyList(), val selectedGrsi: GrsiRegistryInfo? = null, val detectedYear: Int? = null, val statusMessage: String? = null, val isOfflineQueued: Boolean = false
 )
 
 class InspectionVerifyViewModel(
@@ -81,6 +81,7 @@ class InspectionVerifyViewModel(
                     )
                 }
                 persistDraftToDatabase(combined, allOcr, fused.manufactureYear)
+            if (m.isNotBlank()) loadGrsiOptions(m, fused.manufactureYear)
             } catch (e: Exception) {
                 _uiState.update { it.copy(isOcrProcessing = false, statusMessage = "Ошибка анализа фото: ${e.localizedMessage}") }
             }
@@ -118,6 +119,41 @@ class InspectionVerifyViewModel(
         }
     }
 
+
+    fun onSelectGrsi(grsi: GrsiRegistryInfo?) {
+        _uiState.update { it.copy(selectedGrsi = grsi) }
+    }
+
+    private fun loadGrsiOptions(model: String, year: Int?) {
+        viewModelScope.launch {
+            val list = arshinRepository.searchGrsiByModel(model)
+            val best = list.firstOrNull { g -> year != null && g.regYear != null && g.regYear <= year } ?: list.firstOrNull()
+            _uiState.update { cur ->
+                cur.copy(
+                    detectedYear = year ?: cur.detectedYear,
+                    grsiOptions = list,
+                    selectedGrsi = cur.selectedGrsi?.takeIf { s -> list.any { it.regNumber == s.regNumber } } ?: best
+                )
+            }
+        }
+    }
+
+    private fun ensureGrsiCardByNumber(regNum: String?) {
+        val clean = regNum?.trim().orEmpty()
+        if (clean.isBlank()) return
+        if (_uiState.value.selectedGrsi?.regNumber == clean) return
+        viewModelScope.launch {
+            val byModel = arshinRepository.searchGrsiByModel(_uiState.value.modelType)
+            val found = byModel.firstOrNull { it.regNumber == clean } ?: arshinRepository.searchGrsiByModel(clean).firstOrNull()
+            if (found != null) {
+                _uiState.update { cur ->
+                    val merged = (listOf(found) + cur.grsiOptions).distinctBy { it.regNumber }
+                    cur.copy(grsiOptions = merged, selectedGrsi = found)
+                }
+            }
+        }
+    }
+
     fun onInstrumentNameChanged(v: String) = _uiState.update { it.copy(instrumentName = v) }
     fun onModelTypeChanged(v: String) = _uiState.update { it.copy(modelType = v, activeRuleWarning = InstrumentRulesCatalog.evaluateModel(v)) }
     fun onSerialNumberChanged(v: String) = _uiState.update { it.copy(serialNumber = v) }
@@ -129,8 +165,8 @@ class InspectionVerifyViewModel(
         _uiState.update { it.copy(isCheckingArshin = true, statusMessage = null, multipleMatches = emptyList(), arshinHistory = emptyList(), isOfflineQueued = false) }
         viewModelScope.launch {
             val itemEntity = saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT)
-            when (val outcome = if (state.detectedQrVriId != null) arshinRepository.verifyByVriIdAndSave(itemEntity, state.detectedQrVriId) else arshinRepository.verifyAndSaveInstrument(itemEntity)) {
-                is ArshinCheckOutcome.FoundHistory -> _uiState.update { it.copy(isCheckingArshin = false, arshinResult = outcome.latestResult, verdict = outcome.verdict, arshinHistory = outcome.allRecords) }
+            when (val outcome = if (state.detectedQrVriId != null) arshinRepository.verifyByVriIdAndSave(itemEntity, state.detectedQrVriId) else arshinRepository.verifyAndSaveInstrument(itemEntity, state.selectedGrsi?.regNumber)) {
+                is ArshinCheckOutcome.FoundHistory -> { _uiState.update { it.copy(isCheckingArshin = false, arshinResult = outcome.latestResult, verdict = outcome.verdict, arshinHistory = outcome.allRecords) }; ensureGrsiCardByNumber(outcome.latestResult.regNumber) }
                 is ArshinCheckOutcome.FoundMultiple -> _uiState.update { it.copy(isCheckingArshin = false, multipleMatches = outcome.candidates) }
                 is ArshinCheckOutcome.NotFound -> _uiState.update { it.copy(isCheckingArshin = false, arshinResult = null, verdict = VerificationVerdict.EXPIRED, statusMessage = "Запись о поверке для данного типа СИ не найдена во ФГИС «Аршин».") }
                 is ArshinCheckOutcome.Error -> {
@@ -150,7 +186,7 @@ class InspectionVerifyViewModel(
             val res = ArshinResultEntity(inspectionId = itemId, vriId = doc.vriId, regNumber = doc.mitNumber, orgTitle = doc.orgTitle ?: "Не указано", arshinStampCode = arshinStamp ?: doc.stickerNum, verificationDate = doc.verificationDateRaw?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() } ?: 0L, validUntilDate = doc.validDateRaw?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() }, isApplicable = doc.applicability ?: false, stampMatchesOcr = matches)
             val verdict = when { !res.isApplicable -> VerificationVerdict.EXPIRED; res.validUntilDate != null && res.validUntilDate < System.currentTimeMillis() -> VerificationVerdict.EXPIRED; res.stampMatchesOcr == false -> VerificationVerdict.WARNING; else -> VerificationVerdict.VALID }
             inspectionDao.saveArshinResultAndUpdateItem(itemId, res, ArshinSyncStatus.SYNCED, verdict)
-            _uiState.update { it.copy(modelType = doc.mitNotation ?: it.modelType, multipleMatches = emptyList(), arshinResult = res, verdict = verdict, arshinHistory = sameModelHistory.ifEmpty { listOf(doc) }) }
+            __uiState.update { it.copy(modelType = doc.mitNotation ?: it.modelType, multipleMatches = emptyList(), arshinResult = res, verdict = verdict, arshinHistory = sameModelHistory.ifEmpty { listOf(doc) }) }; ensureGrsiCardByNumber(doc.mitNumber)
         }
     }
 

@@ -58,19 +58,15 @@ fun InspectionVerifyScreen(
                 item { Box(modifier = Modifier.size(84.dp, 100.dp).clip(RoundedCornerShape(12.dp)).border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).clickable { onAddMorePhotos() }, contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary); Text("Ещё кадр", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) } } }
             }
             if (state.isOcrProcessing || state.isAiRecognizing || false) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            if (state.frames.isNotEmpty()) {
-                OutlinedButton(onClick = onAiRecognizeClick, enabled = !state.isAiRecognizing, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.AutoAwesome, null, modifier = Modifier.size(18.dp)); Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (state.isAiRecognizing) "ИИ анализирует прибор по фото..." else "Уточнить вид и данные СИ по фото (ИИ)")
-                }
-            }
+            
             state.activeRuleWarning?.let { rule -> val bg = if (rule.severity == RuleSeverity.PROHIBITED) Color(0xFFFFEBEE) else Color(0xFFFFF8E1); val fg = if (rule.severity == RuleSeverity.PROHIBITED) Color(0xFFB71C1C) else Color(0xFFE65100); Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Icon(Icons.Default.Warning, null, tint = fg); Column { Text(rule.title, fontWeight = FontWeight.Bold, color = fg, fontSize = 13.sp); Text(rule.description, color = fg, fontSize = 12.sp) } } }
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(value = state.instrumentName, onValueChange = onInstrumentNameChange, label = { Text("Вид СИ (наименование)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
                     OcrDropdownField("Тип / модификация СИ", state.modelType, state.modelCandidates, onModelTypeChange)
                     OcrDropdownField("Заводской номер *", state.serialNumber, state.serialCandidates, onSerialNumberChange, bold = true)
-                OutlinedTextField(value = "" ?: "", onValueChange = { _ -> }, label = { Text("Номер ГРСИ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                GrsiDropdownField(options = state.grsiOptions, selected = state.selectedGrsi, detectedYear = state.detectedYear, onSelect = onSelectGrsi)
+                state.selectedGrsi?.let { grsi -> GrsiDocsCard(grsi = grsi, onOpenUrl = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) }
                 }
             }
                 Spacer(modifier = Modifier.height(4.dp))
