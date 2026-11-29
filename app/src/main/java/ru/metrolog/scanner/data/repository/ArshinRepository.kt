@@ -60,3 +60,12 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
             val filterExpr = if (isGrsiNumber) "mi.number:" + q + clean + q else "mi.mitnotation:" + q + cleanedModel + q
             val enc = URLEncoder.encode(filterExpr, "UTF-8")
             val url = "https://fgis.gost.ru/fundmetrology/api/registry/4/data?pageNumber=1&pageSize=30&orgID=CURRENT_ORG&filter=" + enc
+            val request = okhttp3.Request.Builder().url(url).get().build()
+            val response = client.newCall(request).execute()
+            if (!response.isSuccessful) return@runCatching emptyList()
+            val body = response.body?.string().orEmpty()
+            if (body.isBlank()) return@runCatching emptyList()
+            parseGrsiRegistryResponse(body)
+        }.getOrElse { emptyList() }
+    }
+}
