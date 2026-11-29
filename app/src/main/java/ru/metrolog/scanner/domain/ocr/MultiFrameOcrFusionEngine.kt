@@ -18,7 +18,7 @@ class MultiFrameOcrFusionEngine {
         private val STANDALONE_SERIAL_REGEX = Regex("""\b(?=(?:.*\d){4,})[A-ZА-Я0-9\-/]{5,15}\b""")
         private val MODEL_TYPE_REGEX = Regex("""\b([А-ЯA-Z]{2,6}[\-\s]?[А-ЯA-Z0-9]{1,5}(?:[.,\-/][А-ЯA-Z0-9]{1,4})?)\b""")
         private val STAMP_CODE_REGEX = Regex("""\b([А-ЯA-Z]{2,4})\b""")
-        private val STOP_WORDS = setOf("ГОСТ", "ТУ", "МПА", "КПА", "ПА", "КУБ", "МЕТР", "СДЕЛАНО", "РОССИЯ", "ДАТА", "ТИП", "ЗАВ", "КЛ", "КЛАСС", "IP", "MAX", "MIN", "QMAX", "QMIN", "DN", "PN", "SN", "NO", "ГЕРЦ", "ВОЛЬТ", "ММ", "ООО", "ЗАО", "ОАО", "ФБУ", "ЦСМ", "РФ")
+        private val STOP_WORDS = setOf("ГОСТ", "ТУ", "МПА", "КПА", "ПА", "КУБ", "МЕТР", "СДЕЛАНО", "РОССИЯ", "ДАТА", "ТИП", "ЗАВ", "КЛ", "КЛАСС", "IP", "MAX", "MIN", "QMAX", "QMIN", "DN", "PN", "SN", "NO", "ГЕРЦ", "ВОЛЬТ", "ММ", "ООО", "ЗАО", "ОАО", "ФБУ", "ЦСМ", "РФ", "QN", "ON", "QT", "BAR", "БАР", "M3", "М3", "МОД", "ТИП", "СЕРИЯ", "КГ", "ГРАД")
         private val YEAR_REGEX = Regex("""\b(19[89]\d|20[0-3]\d)\b""")
     }
 
