@@ -57,12 +57,7 @@ class ArshinRepository(private val api: ArshinApiService, private val dao: Inspe
         runCatching {
             val isGrsiNumber = Regex("^\\d{2,6}-\\d{2,4}$").matches(clean)
             val cleanedModel = clean.replace(Regex("^(мод\.?|модификация|тип)\s+", RegexOption.IGNORE_CASE), "").trim()
-            val filterExpr = if (isGrsiNumber) {
-                "mi.number:"$clean""
-            } else {
-                "mi.mitnotation:"$cleanedModel""
-            }
-            val enc = URLEncoder.encode(filterExpr, "UTF-8")
+            val filterExpr = if (isGrsiNumber) "mi.number:\"" + clean + "\"" else "mi.mitnotation:\"" + cleanedModel + "\""
             val url = "https://fgis.gost.ru/fundmetrology/api/registry/4/data?pageNumber=1&pageSize=30&orgID=CURRENT_ORG&filter=$enc"
             val req = Request.Builder().url(url)
                 .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36")
