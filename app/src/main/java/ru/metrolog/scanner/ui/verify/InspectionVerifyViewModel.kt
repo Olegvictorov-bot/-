@@ -81,7 +81,7 @@ class InspectionVerifyViewModel(
                     )
                 }
                 persistDraftToDatabase(combined, allOcr, fused.manufactureYear)
-            if (m.isNotBlank()) loadGrsiOptions(m, fused.manufactureYear)
+            if (_uiState.value.modelType.isNotBlank()) loadGrsiOptions(_uiState.value.modelType, fused.manufactureYear)
             } catch (e: Exception) {
                 _uiState.update { it.copy(isOcrProcessing = false, statusMessage = "Ошибка анализа фото: ${e.localizedMessage}") }
             }
