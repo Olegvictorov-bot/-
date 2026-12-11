@@ -24,6 +24,7 @@ import ru.metrolog.scanner.data.local.entity.*
 import ru.metrolog.scanner.security.*
 import ru.metrolog.scanner.ui.camera.CapturedFrame
 import ru.metrolog.scanner.ui.security.AdminKeyGeneratorDialog
+import ru.metrolog.scanner.ui.security.EmailLicenseRequestDialog
 import ru.metrolog.scanner.util.GalleryPhotoImporter
 import java.io.File
 import java.text.SimpleDateFormat
