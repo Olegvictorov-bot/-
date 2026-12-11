@@ -21,27 +21,6 @@ class DeviceLicenseManager(private val context: Context) {
     fun activateWithCode(input: String): UserRole? { val norm = input.trim().uppercase().replace("-", "").replace(" ", ""); if (norm.length != 9) return null; val role = UserRole.fromChar(norm[0]) ?: return null; val devId = getShortDeviceId(); val exp = generateCodeForDeviceAndRole(devId, role).replace("-", ""); if (MessageDigest.isEqual(exp.toByteArray(), norm.toByteArray())) { prefs.edit().putString("code", exp).putString("dev", devId).putString("role", role.name).apply(); return role }; return null }
     fun saveGeminiApiKey(k: String) = prefs.edit().putString("gemini_key", k.trim()).apply()
 
-    fun syncGeminiKeyFromRemote() {
-        Thread {
-            try {
-                val conn = java.net.URL("https://gist.githubusercontent.com/Olegvictorov-bot/20ac40107e4e6b7c30f90a357c22a795/raw/").openConnection() as java.net.HttpURLConnection
-                conn.connectTimeout = 8000
-                conn.readTimeout = 8000
-                conn.setRequestProperty("Cache-Control", "no-cache")
-                if (conn.responseCode == 200) {
-                    val raw = conn.inputStream.bufferedReader().readText().trim()
-                    val extracted = if (raw.startsWith("{")) {
-                        org.json.JSONObject(raw).optString("gemini_api_key", "").trim()
-                    } else {
-                        raw.lineSequence().map { it.trim().trim('"') }.firstOrNull { it.startsWith("AIza") || it.startsWith("AQ.") } ?: ""
-                    }
-                    if (extracted.isNotBlank()) saveGeminiApiKey(extracted)
-                }
-                conn.disconnect()
-            } catch (_: Exception) {}
-        }.start()
-    }
-
-    fun getGeminiApiKey(): String = prefs.getString("gemini_key", "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew")?.ifBlank { "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew" } ?: "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew"
+    fun getGeminiApiKey(): String = prefs.getString("gemini_key", "")?.trim().orEmpty()
     fun getCurrentRole(): UserRole? { val code = prefs.getString("code", null) ?: return null; val dev = prefs.getString("dev", null) ?: return null; val rName = prefs.getString("role", null) ?: return null; val curId = getShortDeviceId(); if (dev != curId) return null; val role = runCatching { UserRole.valueOf(rName) }.getOrNull() ?: return null; return if (code == generateCodeForDeviceAndRole(curId, role).replace("-", "")) role else null }
 }

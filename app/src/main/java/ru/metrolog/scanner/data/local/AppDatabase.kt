@@ -5,9 +5,11 @@ import ru.metrolog.scanner.data.local.dao.InspectionDao
 import ru.metrolog.scanner.data.local.entity.*
 class EnumConverters {
     @TypeConverter fun fromSyncStatus(v: ArshinSyncStatus): String = v.name
-    @TypeConverter fun toSyncStatus(v: String): ArshinSyncStatus = ArshinSyncStatus.valueOf(v)
+    @TypeConverter fun toSyncStatus(v: String): ArshinSyncStatus =
+        runCatching { ArshinSyncStatus.valueOf(v) }.getOrDefault(ArshinSyncStatus.DRAFT)
     @TypeConverter fun fromVerdict(v: VerificationVerdict): String = v.name
-    @TypeConverter fun toVerdict(v: String): VerificationVerdict = VerificationVerdict.valueOf(v)
+    @TypeConverter fun toVerdict(v: String): VerificationVerdict =
+        runCatching { VerificationVerdict.valueOf(v) }.getOrDefault(VerificationVerdict.UNKNOWN)
     @TypeConverter fun fromAngleType(v: PhotoAngleType): String = v.name
     @TypeConverter fun toAngleType(v: String): PhotoAngleType = PhotoAngleType.valueOf(v)
 }

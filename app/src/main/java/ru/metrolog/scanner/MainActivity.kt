@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState); enableEdgeToEdge()
-        val ctx = applicationContext; val dao = AppDatabase.getInstance(ctx).inspectionDao(); val repo = ArshinRepository(ArshinApiService.create(false), dao); val lm = DeviceLicenseManager(ctx); lm.syncGeminiKeyFromRemote()
+        val ctx = applicationContext; val dao = AppDatabase.getInstance(ctx).inspectionDao(); val repo = ArshinRepository(ArshinApiService.create(), dao); val lm = DeviceLicenseManager(ctx)
         if (!WorkManager.isInitialized()) WorkManager.initialize(ctx, Configuration.Builder().setWorkerFactory(MetrologWorkerFactory(dao, repo)).build())
         val wm = WorkManager.getInstance(ctx); wm.enqueueUniquePeriodicWork("storage_cleanup", ExistingPeriodicWorkPolicy.KEEP, PeriodicWorkRequestBuilder<StorageCleanupWorker>(7, TimeUnit.DAYS).build())
         val factory = object : ViewModelProvider.Factory { @Suppress("UNCHECKED_CAST") override fun <T : ViewModel> create(c: Class<T>): T = InspectionVerifyViewModel(MlKitOcrProcessor(ctx), BarcodeScannerProcessor(ctx), MultiFrameOcrFusionEngine(), InstrumentClassifier(ctx), lm, repo, dao, wm) as T }

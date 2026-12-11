@@ -6,10 +6,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.GET
 import retrofit2.http.Query
 import ru.metrolog.scanner.data.remote.dto.ArshinVriResponse
-import java.security.SecureRandom
-import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.*
 
 interface ArshinApiService {
     @GET("fundmetrology/cm/xcdb/vri/select")
@@ -22,16 +19,8 @@ interface ArshinApiService {
     ): Response<ArshinVriResponse>
 
     companion object {
-        fun create(isDebug: Boolean = false): ArshinApiService {
-            val trustAll = arrayOf<TrustManager>(object : X509TrustManager {
-                override fun checkClientTrusted(c: Array<X509Certificate>, a: String) {}
-                override fun checkServerTrusted(c: Array<X509Certificate>, a: String) {}
-                override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
-            })
-            val ssl = SSLContext.getInstance("TLS").apply { init(null, trustAll, SecureRandom()) }
+        fun create(): ArshinApiService {
             val client = OkHttpClient.Builder()
-                .sslSocketFactory(ssl.socketFactory, trustAll[0] as X509TrustManager)
-                .hostnameVerifier { _, _ -> true }
                 .connectTimeout(20, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS)
                 .addInterceptor { chain ->
                     chain.proceed(chain.request().newBuilder()

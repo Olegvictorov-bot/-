@@ -117,7 +117,7 @@ class ArshinRepository(
                 dao.updateSyncStatus(
                     itemId = item.id,
                     status = ArshinSyncStatus.NOT_FOUND,
-                    verdict = VerificationVerdict.EXPIRED,
+                    verdict = VerificationVerdict.UNKNOWN,
                     updatedAt = System.currentTimeMillis()
                 )
                 ArshinCheckOutcome.NotFound
@@ -165,7 +165,7 @@ class ArshinRepository(
                 .sortedByDescending { parseDate(it.verificationDateRaw) ?: 0L }
 
             if (docs.isEmpty()) {
-                dao.updateSyncStatus(item.id, ArshinSyncStatus.NOT_FOUND, VerificationVerdict.EXPIRED, System.currentTimeMillis())
+                dao.updateSyncStatus(item.id, ArshinSyncStatus.NOT_FOUND, VerificationVerdict.UNKNOWN, System.currentTimeMillis())
                 ArshinCheckOutcome.NotFound
             } else {
                 saveHistory(item, docs)
