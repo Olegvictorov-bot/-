@@ -20,10 +20,10 @@ import ru.metrolog.scanner.security.*
 @Composable
 fun ActivationScreen(licenseManager: DeviceLicenseManager, onActivated: (UserRole) -> Unit) {
     val clipboard = LocalClipboardManager.current; val deviceId = remember { licenseManager.getShortDeviceId() }
-    var codeInput by remember { mutableStateOf("") }; var errorText by remember { mutableStateOf<String?>(null) }; var taps by remember { mutableIntStateOf(0) }; var showAdminGen by remember { mutableStateOf(false) }
+    var codeInput by remember { mutableStateOf("") }; var errorText by remember { mutableStateOf<String?>(null) }
     Scaffold { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { taps++; if (taps >= 5) { showAdminGen = true; taps = 0 } })
+            Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
             Spacer(modifier = Modifier.height(16.dp)); Text("Доступ ограничен", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp)); Text("Отправьте ID устройства администратору для получения персонального ключа с назначенной ролью.", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(24.dp))
@@ -34,7 +34,6 @@ fun ActivationScreen(licenseManager: DeviceLicenseManager, onActivated: (UserRol
             Button(onClick = { val role = licenseManager.activateWithCode(codeInput); if (role != null) onActivated(role) else errorText = "Неверный ключ активации" }, enabled = codeInput.trim().length >= 9, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) { Text("Активировать", fontWeight = FontWeight.Bold) }
         }
     }
-    if (showAdminGen) AdminKeyGeneratorDialog(licenseManager) { showAdminGen = false }
 }
 
 @Composable

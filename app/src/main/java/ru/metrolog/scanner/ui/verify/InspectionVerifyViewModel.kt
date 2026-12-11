@@ -168,7 +168,7 @@ class InspectionVerifyViewModel(
             when (val outcome = if (state.detectedQrVriId != null) arshinRepository.verifyByVriIdAndSave(itemEntity, state.detectedQrVriId) else arshinRepository.verifyAndSaveInstrument(itemEntity, state.selectedGrsi?.regNumber)) {
                 is ArshinCheckOutcome.FoundHistory -> { _uiState.update { it.copy(isCheckingArshin = false, arshinResult = outcome.latestResult, verdict = outcome.verdict, arshinHistory = outcome.allRecords) }; ensureGrsiCardByNumber(outcome.latestResult.regNumber) }
                 is ArshinCheckOutcome.FoundMultiple -> _uiState.update { it.copy(isCheckingArshin = false, multipleMatches = outcome.candidates) }
-                is ArshinCheckOutcome.NotFound -> _uiState.update { it.copy(isCheckingArshin = false, arshinResult = null, verdict = VerificationVerdict.EXPIRED, statusMessage = "Запись о поверке для данного типа СИ не найдена во ФГИС «Аршин».") }
+                is ArshinCheckOutcome.NotFound -> _uiState.update { it.copy(isCheckingArshin = false, arshinResult = null, verdict = VerificationVerdict.UNKNOWN, statusMessage = "Запись о поверке для данного типа СИ не найдена во ФГИС «Аршин».") }
                 is ArshinCheckOutcome.Error -> {
                     workManager.enqueueUniqueWork("arshin_sync_${itemEntity.id}", ExistingWorkPolicy.REPLACE, OneTimeWorkRequestBuilder<ArshinSyncWorker>().setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).setInputData(workDataOf(ArshinSyncWorker.KEY_INSPECTION_ID to itemEntity.id)).build())
                     _uiState.update { it.copy(isCheckingArshin = false, isOfflineQueued = true, statusMessage = "Ошибка Аршина: ${outcome.message} (сохранено в очередь)") }
