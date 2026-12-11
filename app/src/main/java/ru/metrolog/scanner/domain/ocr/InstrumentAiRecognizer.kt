@@ -2,17 +2,21 @@ package ru.metrolog.scanner.domain.ocr
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import ru.metrolog.scanner.ui.camera.CapturedFrame
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import ru.metrolog.scanner.ui.camera.shortTitle
@@ -28,8 +32,27 @@ data class AiVisionRecognition(
 class InstrumentAiRecognizer {
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .callTimeout(90, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
+
+    private suspend fun executeWithRetry(request: Request): Response {
+        var lastError: IOException? = null
+        repeat(3) { attempt ->
+            try {
+                return http.newCall(request).execute()
+            } catch (error: IOException) {
+                lastError = error
+                if (attempt < 2) delay(800L * (attempt + 1))
+            }
+        }
+        throw IllegalStateException(
+            "YandexGPT закрывает соединение после нескольких попыток. Проверьте интернет-соединение.",
+            lastError
+        )
+    }
 
     suspend fun recognize(
         apiKey: String,
@@ -39,12 +62,26 @@ class InstrumentAiRecognizer {
         if (apiKey.isBlank() || folderId.isBlank() || frames.isEmpty()) return@withContext null
 
         val content = JSONArray()
-        frames.take(5).forEach { frame ->
+        frames.take(3).forEach { frame ->
             val bitmap = BitmapFactory.decodeFile(frame.filePath)
                 ?: throw IllegalStateException("Не удалось открыть фото: ${frame.angleType.shortTitle()}")
             val jpeg = ByteArrayOutputStream().use { output ->
                 try {
-                    if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) {
+                    val scale = (1200f / maxOf(bitmap.width, bitmap.height)).coerceAtMost(1f)
+                    val prepared = if (scale < 1f) {
+                        val matrix = Matrix().apply {
+                            postScale(scale, scale)
+                        }
+                        Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+                    } else {
+                        bitmap
+                    }
+                    val compressed = try {
+                        prepared.compress(Bitmap.CompressFormat.JPEG, 75, output)
+                    } finally {
+                        if (prepared !== bitmap) prepared.recycle()
+                    }
+                    if (!compressed) {
                         throw IllegalStateException("Не удалось подготовить фото для ИИ")
                     }
                     output.toByteArray()
@@ -80,7 +117,7 @@ class InstrumentAiRecognizer {
             .post(body.toRequestBody("application/json".toMediaType()))
             .build()
 
-        http.newCall(request).execute().use { response ->
+        executeWithRetry(request).use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
                 val detail = runCatching {
