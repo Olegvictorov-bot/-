@@ -20,10 +20,9 @@ import java.time.Instant
 
 data class InspectionVerifyUiState(
     val inspectionId: Long? = null, val frames: List<CapturedFrame> = emptyList(),
-    val isOcrProcessing: Boolean = false, val isAiRecognizing: Boolean = false, val isCheckingArshin: Boolean = false,
-    val instrumentName: String = "", val modelType: String = "", val modelCandidates: List<FieldCandidate> = emptyList(),
-    val serialNumber: String = "", val serialCandidates: List<FieldCandidate> = emptyList(),
-    val stampCode: String = "", val stampCandidates: List<FieldCandidate> = emptyList(),
+    val isAiRecognizing: Boolean = false, val isCheckingArshin: Boolean = false,
+    val instrumentName: String = "", val modelType: String = "",
+    val serialNumber: String = "", val stampCode: String = "",
     val locationNote: String = "", val detectedQrVriId: String? = null, val activeRuleWarning: InstrumentFieldRule? = null,
     val verdict: VerificationVerdict = VerificationVerdict.UNKNOWN, val arshinResult: ArshinResultEntity? = null,
     val arshinHistory: List<ArshinVriDoc> = emptyList(),
@@ -32,25 +31,24 @@ data class InspectionVerifyUiState(
 )
 
 class InspectionVerifyViewModel(
-    private val ocrProcessor: MlKitOcrProcessor, private val barcodeProcessor: BarcodeScannerProcessor,
-    private val fusionEngine: MultiFrameOcrFusionEngine, private val classifier: InstrumentClassifier,
+    private val barcodeProcessor: BarcodeScannerProcessor, private val aiRecognizer: InstrumentAiRecognizer,
     private val licenseManager: DeviceLicenseManager, private val arshinRepository: ArshinRepository,
     private val inspectionDao: InspectionDao, private val workManager: WorkManager
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(InspectionVerifyUiState()); val uiState: StateFlow<InspectionVerifyUiState> = _uiState.asStateFlow()
-    private val processedOcrCache = mutableMapOf<Long, FrameOcrResult>()
 
-    fun resetForNewScan() { processedOcrCache.clear(); _uiState.value = InspectionVerifyUiState() }
+    fun resetForNewScan() { _uiState.value = InspectionVerifyUiState() }
 
     fun loadExistingInspection(inspectionId: Long) {
         viewModelScope.launch {
-            val d = inspectionDao.getInspectionDetailsById(inspectionId) ?: return@launch; processedOcrCache.clear()
+            val d = inspectionDao.getInspectionDetailsById(inspectionId) ?: return@launch
             _uiState.value = InspectionVerifyUiState(
                 inspectionId = d.item.id, frames = d.photos.map { CapturedFrame(it.id, Uri.fromFile(File(it.localFilePath)), it.localFilePath, it.angleType) },
                 instrumentName = d.item.instrumentName, modelType = d.item.modelType, serialNumber = d.item.serialNumber,
                 stampCode = d.item.ocrStampCode.orEmpty(), locationNote = d.item.locationNote.orEmpty(),
                 activeRuleWarning = InstrumentRulesCatalog.evaluateModel(d.item.modelType), verdict = d.item.verdict,
-                arshinResult = d.arshinResult, isOfflineQueued = d.item.syncStatus == ArshinSyncStatus.PENDING_SYNC
+                arshinResult = d.arshinResult, detectedYear = d.item.manufactureYear,
+                isOfflineQueued = d.item.syncStatus == ArshinSyncStatus.PENDING_SYNC
             )
         }
     }
@@ -58,67 +56,62 @@ class InspectionVerifyViewModel(
     fun onFramesCaptured(newFrames: List<CapturedFrame>) {
         if (newFrames.isEmpty()) return
         val combined = (_uiState.value.frames + newFrames).distinctBy { it.id }
-        _uiState.update { it.copy(frames = combined, isOcrProcessing = true, statusMessage = null) }
+        _uiState.update { it.copy(frames = combined, isAiRecognizing = true, statusMessage = null) }
         viewModelScope.launch {
             try {
-                val uncached = combined.filter { it.id !in processedOcrCache }
-                val qr = barcodeProcessor.scanFrames(uncached)
-                ocrProcessor.processFrames(uncached).forEach { processedOcrCache[it.photoId] = it }
-                val allOcr = combined.mapNotNull { processedOcrCache[it.id] }
-                val fused = fusionEngine.fuse(allOcr)
-                val detectedCategory = classifier.classifyOffline(combined, allOcr.flatMap { f -> f.lines.map { it.text } })
-                _uiState.update { cur ->
-                    val name = if (cur.instrumentName.isBlank() || cur.instrumentName == "Средство измерений") detectedCategory else cur.instrumentName
-                    val m = cur.modelType.ifBlank { fused.modelType?.value.orEmpty() }
-                    val s = cur.serialNumber.ifBlank { fused.serialNumber?.value.orEmpty() }
-                    val st = cur.stampCode.ifBlank { qr?.stickerNumber ?: fused.stampCode?.value.orEmpty() }
-                    cur.copy(
-                        isOcrProcessing = false, instrumentName = name, modelType = m,
-                        modelCandidates = listOfNotNull(fused.modelType) + fused.modelAlternatives,
-                        serialNumber = s, serialCandidates = listOfNotNull(fused.serialNumber) + fused.serialAlternatives,
-                        stampCode = st, stampCandidates = listOfNotNull(fused.stampCode) + fused.stampAlternatives,
-                        detectedQrVriId = qr?.arshinVriId ?: cur.detectedQrVriId, activeRuleWarning = InstrumentRulesCatalog.evaluateModel(m)
-                    )
-                }
-                persistDraftToDatabase(combined, allOcr, fused.manufactureYear)
-            if (_uiState.value.modelType.isNotBlank()) loadGrsiOptions(_uiState.value.modelType, fused.manufactureYear)
-            } catch (e: Exception) {
-                _uiState.update { it.copy(isOcrProcessing = false, statusMessage = "Ошибка анализа фото: ${e.localizedMessage}") }
-            }
-        }
-    }
-
-    fun recognizeWithAiVision() {
-        val frames = _uiState.value.frames; if (frames.isEmpty()) return
-        val apiKey = licenseManager.getGeminiApiKey()
-        if (apiKey.isBlank()) {
-            _uiState.update { it.copy(statusMessage = "Укажите API-ключ Gemini в меню ключа (верхний правый угол на главном экране)") }
-            return
-        }
-        _uiState.update { it.copy(isAiRecognizing = true, statusMessage = null) }
-        viewModelScope.launch {
-            try {
-                val ai = classifier.recognizeWithGeminiApi(apiKey, frames)
-                if (ai != null) {
-                    _uiState.update { cur ->
-                        val newModel = ai.modelType ?: cur.modelType
-                        cur.copy(
-                            isAiRecognizing = false, instrumentName = ai.instrumentName, modelType = newModel,
-                            serialNumber = ai.serialNumber ?: cur.serialNumber,
-                            activeRuleWarning = InstrumentRulesCatalog.evaluateModel(newModel),
-                            statusMessage = "ИИ определил: ${ai.instrumentName}"
+                val apiKey = licenseManager.getYandexApiKey()
+                val folderId = licenseManager.getYandexFolderId()
+                val item = saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT)
+                persistPhotoRecords(item.id, combined)
+                val qr = runCatching { barcodeProcessor.scanFrames(newFrames) }.getOrNull()
+                _uiState.update { it.copy(detectedQrVriId = qr?.arshinVriId ?: it.detectedQrVriId) }
+                if (apiKey.isBlank() || folderId.isBlank()) {
+                    _uiState.update {
+                        it.copy(
+                            isAiRecognizing = false,
+                            statusMessage = "Укажите API-ключ и Folder ID Yandex Cloud в меню администратора"
                         )
                     }
-                    saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT)
-                } else {
-                    _uiState.update { it.copy(isAiRecognizing = false) }
+                    return@launch
                 }
+
+                val ai = aiRecognizer.recognize(apiKey, folderId, combined)
+                if (ai == null) {
+                    _uiState.update { it.copy(isAiRecognizing = false) }
+                    return@launch
+                }
+                val detectedYear = ai.manufactureYear ?: _uiState.value.detectedYear
+                _uiState.update { cur ->
+                    val model = ai.modelType ?: cur.modelType
+                    val name = if (ai.instrumentName == "Средство измерений" && cur.instrumentName.isNotBlank()) {
+                        cur.instrumentName
+                    } else {
+                        ai.instrumentName
+                    }
+                    cur.copy(
+                        isAiRecognizing = false,
+                        instrumentName = name,
+                        modelType = model,
+                        serialNumber = ai.serialNumber ?: cur.serialNumber,
+                        stampCode = ai.stampCode ?: cur.stampCode,
+                        detectedYear = detectedYear,
+                        activeRuleWarning = InstrumentRulesCatalog.evaluateModel(model),
+                        statusMessage = "ИИ YandexGPT распознал данные с фото"
+                    )
+                }
+                val model = ai.modelType ?: _uiState.value.modelType
+                if (model.isNotBlank()) loadGrsiOptions(model, detectedYear)
+                saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT, detectedYear)
             } catch (e: Exception) {
-                _uiState.update { it.copy(isAiRecognizing = false, statusMessage = "Ошибка Vision AI: ${e.localizedMessage}") }
+                _uiState.update {
+                    it.copy(
+                        isAiRecognizing = false,
+                        statusMessage = "Ошибка распознавания YandexGPT: ${e.localizedMessage}"
+                    )
+                }
             }
         }
     }
-
 
     fun onSelectGrsi(grsi: GrsiRegistryInfo?) {
         _uiState.update { it.copy(selectedGrsi = grsi) }
@@ -192,20 +185,18 @@ _uiState.update { it.copy(modelType = doc.mitNotation ?: it.modelType, multipleM
 
     suspend fun getFullDetailsForExport(): InspectionFullDetails? = _uiState.value.inspectionId?.let { inspectionDao.getInspectionDetailsById(it) }
 
-    private suspend fun persistDraftToDatabase(frames: List<CapturedFrame>, ocrResults: List<FrameOcrResult>, year: Int?) {
-        val item = saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT, year); val ocrMap = ocrResults.associateBy { it.photoId }
-        inspectionDao.replacePhotosForInspection(item.id, frames.map { f ->
-            val ocr = ocrMap[f.id]
-            InspectionPhotoEntity(inspectionId = item.id, localFilePath = f.filePath, angleType = f.angleType, rawOcrText = ocr?.lines?.joinToString("\n") { it.text }, extractedSerialCandidate = null, extractedStampCandidate = null, confidenceScore = ocr?.lines?.takeIf { it.isNotEmpty() }?.map { it.confidence }?.average()?.toFloat() ?: 0f)
+    private suspend fun persistPhotoRecords(inspectionId: Long, frames: List<CapturedFrame>) {
+        inspectionDao.replacePhotosForInspection(inspectionId, frames.map { f ->
+            InspectionPhotoEntity(inspectionId = inspectionId, localFilePath = f.filePath, angleType = f.angleType, rawOcrText = null, extractedSerialCandidate = null, extractedStampCandidate = null)
         })
     }
 
     private suspend fun saveOrUpdateCurrentItem(status: ArshinSyncStatus, year: Int? = null): InspectionItemEntity {
         val s = _uiState.value; val existingId = s.inspectionId
-        val entity = InspectionItemEntity(id = existingId ?: 0L, instrumentName = s.instrumentName.ifBlank { "Средство измерений" }, modelType = s.modelType.trim(), serialNumber = s.serialNumber.trim(), manufactureYear = year, ocrStampCode = s.stampCode.trim().ifBlank { null }, locationNote = s.locationNote.trim().ifBlank { null }, updatedAt = System.currentTimeMillis(), syncStatus = status, verdict = s.verdict)
+        val entity = InspectionItemEntity(id = existingId ?: 0L, instrumentName = s.instrumentName.ifBlank { "Средство измерений" }, modelType = s.modelType.trim(), serialNumber = s.serialNumber.trim(), manufactureYear = year ?: s.detectedYear, ocrStampCode = s.stampCode.trim().ifBlank { null }, locationNote = s.locationNote.trim().ifBlank { null }, updatedAt = System.currentTimeMillis(), syncStatus = status, verdict = s.verdict)
         val savedId = inspectionDao.upsertInspectionItem(entity); val finalId = if (existingId != null && existingId > 0L) existingId else savedId
         _uiState.update { it.copy(inspectionId = finalId) }; return entity.copy(id = finalId)
     }
 
-    override fun onCleared() { super.onCleared(); ocrProcessor.close(); barcodeProcessor.close(); classifier.close() }
+    override fun onCleared() { super.onCleared(); barcodeProcessor.close() }
 }
