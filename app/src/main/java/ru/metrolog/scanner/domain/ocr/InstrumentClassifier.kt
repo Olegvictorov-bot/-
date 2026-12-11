@@ -109,8 +109,8 @@ class InstrumentClassifier(private val context: Context) {
                 val year = json.optString("year").trim().takeIf { it.matches(Regex("""(?:19|20)\d{2}""")) }?.toIntOrNull()
                 return@withContext AiVisionRecognition(
                     instrumentName = name.ifBlank { "Средство измерений" },
-                    modelType = model.takeIf { it.isNotBlank() },
-                    serialNumber = serial.takeIf { it.isNotBlank() },
+                    modelType = model?.takeIf { it.isNotBlank() },
+                    serialNumber = serial?.takeIf { it.isNotBlank() },
                     manufactureYear = year
                 )
             }
