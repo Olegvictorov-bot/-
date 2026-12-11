@@ -37,7 +37,13 @@ import java.io.*
 import java.util.concurrent.TimeUnit
 
 data class CapturedFrame(val id: Long = System.nanoTime(), val fileUri: Uri, val filePath: String, val angleType: PhotoAngleType)
-fun PhotoAngleType.shortTitle(): String = if (this == PhotoAngleType.PASSPORT) "Фото документов" else "Фото СИ"
+fun PhotoAngleType.shortTitle(): String = when (this) {
+    PhotoAngleType.NAMEPLATE -> "Шильдик"
+    PhotoAngleType.SERIAL_NUMBER -> "Заводской номер"
+    PhotoAngleType.SEAL_STAMP -> "Клеймо"
+    PhotoAngleType.PASSPORT -> "Документ"
+    PhotoAngleType.OVERVIEW -> "Фото СИ"
+}
 
 @Composable
 fun SerialCameraScreen(onBack: () -> Unit, onFinishSeries: (List<CapturedFrame>) -> Unit) {
@@ -54,7 +60,13 @@ fun SerialCameraScreen(onBack: () -> Unit, onFinishSeries: (List<CapturedFrame>)
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { offset -> focusPoint = offset; val pt = previewView.meteringPointFactory.createPoint(offset.x, offset.y); cameraControl?.startFocusAndMetering(FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE).setAutoCancelDuration(3, TimeUnit.SECONDS).build()) } })
         focusPoint?.let { pt -> Box(modifier = Modifier.offset(x = (pt.x / context.resources.displayMetrics.density).dp - 32.dp, y = (pt.y / context.resources.displayMetrics.density).dp - 32.dp).size(64.dp).border(2.dp, Color(0xFFFFD600), CircleShape)) }
         Box(modifier = Modifier.align(Alignment.Center).padding(bottom = 110.dp).fillMaxWidth(0.84f).height(190.dp).border(1.5.dp, Color.White.copy(alpha = 0.65f), RoundedCornerShape(16.dp))) {
-            val hint = if (selectedAngle == PhotoAngleType.PASSPORT) "Снимите паспорт, формуляр или свидетельство" else "Снимите прибор, шкалу, шильдик или клеймо"
+            val hint = when (selectedAngle) {
+                PhotoAngleType.PASSPORT -> "Снимите паспорт, формуляр или свидетельство"
+                PhotoAngleType.SERIAL_NUMBER -> "Крупно снимите заводской номер"
+                PhotoAngleType.SEAL_STAMP -> "Крупно снимите клеймо или штамп"
+                PhotoAngleType.NAMEPLATE -> "Снимите наименование, модель и тип на шильдике"
+                PhotoAngleType.OVERVIEW -> "Снимите прибор целиком"
+            }
             Text(hint, color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp))
         }
         Row(modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -65,8 +77,13 @@ fun SerialCameraScreen(onBack: () -> Unit, onFinishSeries: (List<CapturedFrame>)
             }
         }
         Column(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.78f)).navigationBarsPadding().padding(top = 10.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(modifier = Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(PhotoAngleType.NAMEPLATE, PhotoAngleType.PASSPORT).forEach { angle ->
+            Row(modifier = Modifier.padding(horizontal = 16.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    PhotoAngleType.NAMEPLATE,
+                    PhotoAngleType.SERIAL_NUMBER,
+                    PhotoAngleType.SEAL_STAMP,
+                    PhotoAngleType.PASSPORT
+                ).forEach { angle ->
                     FilterChip(selected = selectedAngle == angle, onClick = { selectedAngle = angle }, label = { Text(angle.shortTitle(), fontSize = 13.sp, fontWeight = FontWeight.Medium) }, colors = FilterChipDefaults.filterChipColors(containerColor = Color.White.copy(alpha = 0.14f), labelColor = Color.White, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = Color.White), border = null)
                 }
             }

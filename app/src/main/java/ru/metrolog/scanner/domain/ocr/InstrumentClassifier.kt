@@ -60,7 +60,16 @@ class InstrumentClassifier(private val context: Context) {
     suspend fun recognizeWithGeminiApi(apiKey: String, frames: List<CapturedFrame>): AiVisionRecognition? = withContext(Dispatchers.IO) {
         if (apiKey.isBlank() || frames.isEmpty()) return@withContext null
         val parts = JSONArray().apply {
-            put(JSONObject().put("text", "Ты эксперт-метролог. Определи по фото средство измерений. Ответь СТРОГО валидным JSON без markdown: {\"name\":\"вид прибора по-русски\",\"model\":\"тип/модель с шильдика или пусто\",\"serial\":\"полный заводской номер включая дробь или пусто\",\"year\":\"год выпуска 4 цифры или пусто\"}"))
+            put(JSONObject().put("text", """
+Ты — эксперт-метролог. Анализируй только данные, которые явно видны на фотошильдике или документе.
+Не путай поля друг с другом.
+- name: общее наименование прибора на русском языке (например «Манометр», «Термогигрометр»), не номер и не модель.
+- model: только модификация/тип/модель после слов «Модель», «Тип», «Модификация» или однозначно обозначенная на шильдике. Не копируй заводской номер, номер ГРСИ и год.
+- serial: только заводской/серийный номер после «Зав. №», «Серийный №», «Serial №», «S/N» или однозначно помеченный номером. Сохрани буквы, дефисы, косые черты и дробь. Не бери номер ГРСИ, документальный номер, штамп и год.
+- year: год изготовления или выпуска только если написан явно рядом с словом «год», «г.в.», «выпуск» или однозначно; иначе пусто.
+Если поле не видно явно — укажи пустую строку. Ответь ТОЛЬКО валидным JSON без markdown:
+{"name":"...", "model":"...", "serial":"...", "year":"..."}
+""".trimIndent()))
             frames.take(2).forEach { f ->
                 BitmapFactory.decodeFile(f.filePath)?.let { bmp ->
                     val baos = ByteArrayOutputStream()
@@ -90,13 +99,19 @@ class InstrumentClassifier(private val context: Context) {
             if (resp.isSuccessful) {
                 val text = JSONObject(raw).getJSONArray("candidates").getJSONObject(0)
                     .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-                    .replace("```json", "").replace("```", "").trim()
-                val json = JSONObject(text)
+                val cleaned = text.replace("```json", "", ignoreCase = true).replace("```", "").trim()
+                val start = cleaned.indexOf('{'); val end = cleaned.lastIndexOf('}')
+                if (start < 0 || end <= start) throw Exception("ИИ вернул ответ не в формате JSON")
+                val json = JSONObject(cleaned.substring(start, end + 1))
+                val name = normalizeName(json.optString("name"))
+                val model = normalizeModel(json.optString("model"))
+                val serial = normalizeSerial(json.optString("serial"))
+                val year = json.optString("year").trim().takeIf { it.matches(Regex("""(?:19|20)\d{2}""")) }?.toIntOrNull()
                 return@withContext AiVisionRecognition(
-                    instrumentName = json.optString("name").ifBlank { "Средство измерений" },
-                    modelType = json.optString("model").takeIf { it.isNotBlank() },
-                    serialNumber = json.optString("serial").takeIf { it.isNotBlank() },
-                    manufactureYear = json.optString("year").toIntOrNull()
+                    instrumentName = name.ifBlank { "Средство измерений" },
+                    modelType = model.takeIf { it.isNotBlank() },
+                    serialNumber = serial.takeIf { it.isNotBlank() },
+                    manufactureYear = year
                 )
             }
             val msg = runCatching { JSONObject(raw).getJSONObject("error").getString("message") }.getOrElse { "HTTP ${resp.code}" }
@@ -105,5 +120,32 @@ class InstrumentClassifier(private val context: Context) {
         }
         throw Exception(lastError)
     }
+
+    private fun normalizeName(value: String): String =
+        value.trim()
+            .replace(Regex("""^(вид\s+си|наименование|name)\s*[:\-]?\s*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .take(80)
+
+    private fun normalizeModel(value: String): String? =
+        value.trim()
+            .replace(Regex("""^(модель|модификация|тип|model|mod(?:elification)?|type)\s*[:\-]?\s*""", RegexOption.IGNORE_CASE), "")
+            .trim()
+            .take(40)
+            .takeIf { it.isNotBlank() && it.count { c -> c.isDigit() } >= 0 && it.none { c -> c == '\n' } }
+
+    private fun normalizeSerial(value: String): String? {
+        val clean = value.trim()
+            .uppercase(Locale("ru"))
+            .replace(Regex("""^(заводской\s*номер|заводской\s*№|зав\.?\s*№|серийный\s*номер|серийный\s*№|serial\s*(?:number)?|s/?n)\s*[:#№\-]?\s*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+"""), "")
+            .replace(Regex("""[^A-ZА-Я0-9\/\-_.]"""), "")
+            .trim()
+        if (clean.length !in 4..30) return null
+        if (clean.matches(Regex("""(?:19|20)\d{2}"""))) return null
+        val digits = clean.count { it.isDigit() }
+        return clean.takeIf { digits >= 2 }
+    }
+
     fun close() = labeler.close()
 }
