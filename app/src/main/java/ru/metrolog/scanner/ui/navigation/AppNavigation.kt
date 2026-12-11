@@ -20,7 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 
 @Composable
-fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: InspectionDao, verifyViewModel: InspectionVerifyViewModel) {
+fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: InspectionDao, verifyViewModel: InspectionVerifyViewModel, sharedEmailText: String?, onSharedEmailHandled: () -> Unit) {
     val context = LocalContext.current; val navController = rememberNavController(); val scope = rememberCoroutineScope()
     var currentRole by remember { mutableStateOf(licenseManager.getCurrentRole()) }
     val inspections by inspectionDao.observeAllInspections().collectAsState(initial = emptyList())
@@ -28,7 +28,7 @@ fun AppNavigation(licenseManager: DeviceLicenseManager, inspectionDao: Inspectio
     val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) { verifyViewModel.resetForNewScan(); navController.navigate("camera") } }
     NavHost(navController = navController, startDestination = if (currentRole != null) "journal" else "activation") {
         composable("activation") { ActivationScreen(licenseManager) { role -> currentRole = role; navController.navigate("journal") { popUpTo("activation") { inclusive = true } } } }
-        composable("journal") { InspectionJournalScreen(inspections, currentRole ?: UserRole.VIEWER, licenseManager, { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { verifyViewModel.resetForNewScan(); navController.navigate("camera") } else camPerm.launch(Manifest.permission.CAMERA) }, { frames -> verifyViewModel.resetForNewScan(); verifyViewModel.onFramesCaptured(frames); navController.navigate("verify") }, { id -> verifyViewModel.loadExistingInspection(id); navController.navigate("verify") }, { id -> scope.launch { inspectionDao.deleteInspectionById(id) } }) }
+        composable("journal") { InspectionJournalScreen(inspections, currentRole ?: UserRole.VIEWER, licenseManager, { if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { verifyViewModel.resetForNewScan(); navController.navigate("camera") } else camPerm.launch(Manifest.permission.CAMERA) }, { frames -> verifyViewModel.resetForNewScan(); verifyViewModel.onFramesCaptured(frames); navController.navigate("verify") }, { id -> verifyViewModel.loadExistingInspection(id); navController.navigate("verify") }, { id -> scope.launch { inspectionDao.deleteInspectionById(id) } }, sharedEmailText, onSharedEmailHandled) }
         composable("camera") { SerialCameraScreen({ navController.popBackStack() }, { frames -> verifyViewModel.onFramesCaptured(frames); navController.navigate("verify") { popUpTo("camera") { inclusive = true } } }) }
         composable("about") { AboutProgramScreen(onBack = { navController.popBackStack() }) }
         composable("verify") { InspectionVerifyScreen(

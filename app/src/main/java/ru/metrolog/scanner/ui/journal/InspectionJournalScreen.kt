@@ -31,7 +31,7 @@ import java.util.*
 enum class JournalFilter(val title: String) { ALL("Все"), ISSUES("С нарушениями"), OFFLINE_QUEUE("В очереди") }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun InspectionJournalScreen(inspections: List<InspectionFullDetails>, userRole: UserRole, licenseManager: DeviceLicenseManager, onOpenCamera: () -> Unit, onGalleryFramesImported: (List<CapturedFrame>) -> Unit, onOpenInspectionDetails: (Long) -> Unit, onDeleteInspection: (Long) -> Unit) {
+fun InspectionJournalScreen(inspections: List<InspectionFullDetails>, userRole: UserRole, licenseManager: DeviceLicenseManager, onOpenCamera: () -> Unit, onGalleryFramesImported: (List<CapturedFrame>) -> Unit, onOpenInspectionDetails: (Long) -> Unit, onDeleteInspection: (Long) -> Unit, sharedEmailText: String?, onSharedEmailHandled: () -> Unit) {
     val context = LocalContext.current; val scope = rememberCoroutineScope()
     var searchQuery by remember { mutableStateOf("") }; var selectedFilter by remember { mutableStateOf(JournalFilter.ALL) }; var showKeyGenDialog by remember { mutableStateOf(false) }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> -> if (uris.isNotEmpty()) scope.launch { val frames = GalleryPhotoImporter.importUrisToFrames(context, uris.take(6)); if (frames.isNotEmpty()) onGalleryFramesImported(frames) } }
@@ -63,4 +63,20 @@ fun InspectionJournalScreen(inspections: List<InspectionFullDetails>, userRole: 
         }
     }
     if (showKeyGenDialog) AdminKeyGeneratorDialog(licenseManager = licenseManager, onDismiss = { showKeyGenDialog = false })
+    if (sharedEmailText != null) {
+        if (userRole == UserRole.ADMIN) {
+            EmailLicenseRequestDialog(
+                licenseManager = licenseManager,
+                emailText = sharedEmailText,
+                onDismiss = onSharedEmailHandled
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = onSharedEmailHandled,
+                title = { Text("Выдача ключа недоступна") },
+                text = { Text("Для генерации ключа активируйте роль администратора.") },
+                confirmButton = { TextButton(onClick = onSharedEmailHandled) { Text("Закрыть") } }
+            )
+        }
+    }
 }
