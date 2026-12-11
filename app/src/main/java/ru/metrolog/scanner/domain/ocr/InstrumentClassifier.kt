@@ -81,19 +81,19 @@ class InstrumentClassifier(private val context: Context) {
             }
         }
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts))).toString()
-            val cleanKey = apiKey.trim()
-            val models = listOf("gemini-flash-latest", "gemini-2.5-flash")
-            var lastError = "Vision AI: модель недоступна"
-            for (model in models) {
-                val reqBuilder = Request.Builder().post(body.toRequestBody("application/json".toMediaType()))
-                if (cleanKey.startsWith("AQ.")) {
-                    reqBuilder
-                        .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                        .header("X-goog-api-key", cleanKey)
-                } else {
-                    reqBuilder.url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$cleanKey")
-                }
-                val req = reqBuilder.build()
+        val cleanKey = apiKey.trim()
+        val models = listOf("gemini-flash-latest", "gemini-3.5-flash-lite")
+        var lastError = "Vision AI: модель недоступна"
+        for (model in models) {
+            val reqBuilder = Request.Builder().post(body.toRequestBody("application/json".toMediaType()))
+            if (cleanKey.startsWith("AQ.")) {
+                reqBuilder
+                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
+                    .header("X-goog-api-key", cleanKey)
+            } else {
+                reqBuilder.url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$cleanKey")
+            }
+            val req = reqBuilder.build()
             val resp = http.newCall(req).execute()
             val raw = resp.body?.string().orEmpty()
             if (resp.isSuccessful) {
@@ -145,7 +145,7 @@ class InstrumentClassifier(private val context: Context) {
             .uppercase(Locale("ru"))
             .replace(Regex("""^(заводской\s*номер|заводской\s*№|зав\.?\s*№|серийный\s*номер|серийный\s*№|serial\s*(?:number)?|s/?n)\s*[:#№\-]?\s*""", RegexOption.IGNORE_CASE), "")
             .replace(Regex("""\s+"""), "")
-            .replace(Regex("""[^A-ZА-Я0-9\/\-_.]"""), "")
+            .replace(Regex("""[^A-ZА-Я0-9\/\-_ .]"""), "")
             .trim()
         if (clean.length !in 4..30) return null
         if (clean.matches(Regex("""(?:19|20)\d{2}"""))) return null
