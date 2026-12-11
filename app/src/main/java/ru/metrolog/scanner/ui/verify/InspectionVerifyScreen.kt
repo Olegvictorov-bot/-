@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
 import ru.metrolog.scanner.data.local.entity.*
 import ru.metrolog.scanner.data.remote.dto.ArshinVriDoc
 import ru.metrolog.scanner.data.repository.GrsiRegistryInfo
-import ru.metrolog.scanner.domain.ocr.FieldCandidate
 import ru.metrolog.scanner.domain.rules.RuleSeverity
 import ru.metrolog.scanner.security.UserRole
 import ru.metrolog.scanner.ui.camera.*
@@ -45,7 +44,6 @@ fun InspectionVerifyScreen(
     onModelTypeChange: (String) -> Unit,
     onSerialNumberChange: (String) -> Unit,
     onSelectGrsi: (GrsiRegistryInfo?) -> Unit,
-    onAiRecognizeClick: () -> Unit,
     onVerifyInArshinClick: () -> Unit = {},
     onSelectMultipleCandidate: (ArshinVriDoc) -> Unit = {},
     onRequestExportDetails: suspend () -> InspectionFullDetails? = { null }
@@ -57,35 +55,24 @@ fun InspectionVerifyScreen(
                 items(state.frames, key = { it.id }) { frame -> Box(modifier = Modifier.size(84.dp, 100.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp)).clickable { zoomedFrame = frame }) { AsyncImage(model = frame.fileUri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()); Text(frame.angleType.shortTitle(), color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.65f)).padding(horizontal = 6.dp, vertical = 2.dp)) } }
                 item { Box(modifier = Modifier.size(84.dp, 100.dp).clip(RoundedCornerShape(12.dp)).border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(12.dp)).clickable { onAddMorePhotos() }, contentAlignment = Alignment.Center) { Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Default.AddAPhoto, null, tint = MaterialTheme.colorScheme.primary); Text("Ещё кадр", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary) } } }
             }
-            if (state.isOcrProcessing || state.isAiRecognizing || false) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            if (state.isAiRecognizing) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Text("ИИ YandexGPT анализирует фото...", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             
             state.activeRuleWarning?.let { rule -> val bg = if (rule.severity == RuleSeverity.PROHIBITED) Color(0xFFFFEBEE) else Color(0xFFFFF8E1); val fg = if (rule.severity == RuleSeverity.PROHIBITED) Color(0xFFB71C1C) else Color(0xFFE65100); Row(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Icon(Icons.Default.Warning, null, tint = fg); Column { Text(rule.title, fontWeight = FontWeight.Bold, color = fg, fontSize = 13.sp); Text(rule.description, color = fg, fontSize = 12.sp) } } }
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     OutlinedTextField(value = state.instrumentName, onValueChange = onInstrumentNameChange, label = { Text("Вид СИ (наименование)") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-                    OcrDropdownField("Тип / модификация СИ", state.modelType, state.modelCandidates, onModelTypeChange)
-                    OcrDropdownField("Заводской номер *", state.serialNumber, state.serialCandidates, onSerialNumberChange, bold = true)
+                    OutlinedTextField(value = state.modelType, onValueChange = onModelTypeChange, label = { Text("Тип / модификация СИ") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
+                    OutlinedTextField(value = state.serialNumber, onValueChange = onSerialNumberChange, label = { Text("Заводской номер *") }, singleLine = true, textStyle = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
                 GrsiDropdownField(options = state.grsiOptions, selected = state.selectedGrsi, detectedYear = state.detectedYear, onSelect = onSelectGrsi)
                 state.selectedGrsi?.let { grsi -> GrsiDocsCard(grsi = grsi, onOpenUrl = { url -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }) }
                 }
             }
-            OutlinedButton(
-                onClick = onAiRecognizeClick,
-                enabled = state.frames.isNotEmpty() && !state.isAiRecognizing,
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                if (state.isAiRecognizing) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("ИИ распознаёт фото...")
-                } else {
-                    Icon(Icons.Default.AutoAwesome, null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Распознать фото ИИ")
-                }
-            }
-                Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Button(onClick = onVerifyInArshinClick, enabled = (state.serialNumber.isNotBlank() || state.detectedQrVriId != null) && !state.isCheckingArshin, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
                 if (state.isCheckingArshin) { CircularProgressIndicator(modifier = Modifier.size(22.dp), color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.5.dp); Spacer(modifier = Modifier.width(10.dp)); Text("Запрос в ФГИС «Аршин»...") } else { Icon(Icons.Default.VerifiedUser, null); Spacer(modifier = Modifier.width(8.dp)); Text("Проверить поверку в «Аршине»", fontWeight = FontWeight.Bold) }
             }
@@ -101,7 +88,22 @@ fun InspectionVerifyScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (state.arshinResult != null) ArshinResultCard(state.arshinResult, state.verdict) { vriId -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://fgis.gost.ru/fundmetrology/cm/results/$vriId"))) }
                     if (state.arshinHistory.isNotEmpty()) ArshinHistoryTimelineCard(state.arshinHistory) { vriId -> context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://fgis.gost.ru/fundmetrology/cm/results/$vriId"))) }
-                    if (state.arshinResult == null && state.statusMessage != null) Surface(color = if (state.isOfflineQueued) Color(0xFFE3F2FD) else Color(0xFFFFEBEE), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) { Text(state.statusMessage, color = if (state.isOfflineQueued) Color(0xFF0D47A1) else Color(0xFFB71C1C), modifier = Modifier.padding(14.dp), fontWeight = FontWeight.Medium) }
+                    if (state.arshinResult == null && state.statusMessage != null) {
+                        val isError = state.statusMessage.startsWith("Ошибка")
+                        val background = when {
+                            state.isOfflineQueued -> Color(0xFFE3F2FD)
+                            isError -> Color(0xFFFFEBEE)
+                            else -> MaterialTheme.colorScheme.secondaryContainer
+                        }
+                        val foreground = when {
+                            state.isOfflineQueued -> Color(0xFF0D47A1)
+                            isError -> Color(0xFFB71C1C)
+                            else -> MaterialTheme.colorScheme.onSecondaryContainer
+                        }
+                        Surface(color = background, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                            Text(state.statusMessage, color = foreground, modifier = Modifier.padding(14.dp), fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(24.dp))
@@ -198,16 +200,6 @@ private fun ArshinHistoryTimelineCard(history: List<ArshinVriDoc>, onOpenRecord:
                 }
             }
         }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OcrDropdownField(label: String, value: String, candidates: List<FieldCandidate>, onValueChange: (String) -> Unit, bold: Boolean = false) {
-    var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded && candidates.isNotEmpty(), onExpandedChange = { expanded = !expanded }) {
-        OutlinedTextField(value = value, onValueChange = onValueChange, label = { Text(label) }, singleLine = true, textStyle = if (bold) MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.bodyLarge, trailingIcon = { if (candidates.isNotEmpty()) IconButton(onClick = { expanded = !expanded }) { Badge { Text("${candidates.size}") } } }, modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryEditable, enabled = true), shape = RoundedCornerShape(12.dp))
-        ExposedDropdownMenu(expanded = expanded && candidates.isNotEmpty(), onDismissRequest = { expanded = false }) { candidates.forEach { c -> DropdownMenuItem(text = { Text("${c.value} (${(c.score * 100).toInt()}%)") }, onClick = { onValueChange(c.value); expanded = false }) } }
     }
 }
 

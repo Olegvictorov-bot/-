@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.*
 import ru.metrolog.scanner.security.*
 
@@ -42,11 +43,14 @@ fun ActivationScreen(licenseManager: DeviceLicenseManager, onActivated: (UserRol
 @Composable
 fun AdminKeyGeneratorDialog(licenseManager: DeviceLicenseManager, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current; var targetId by remember { mutableStateOf("") }; var selectedRole by remember { mutableStateOf(UserRole.ENGINEER) }
-    var geminiKey by remember { mutableStateOf(licenseManager.getGeminiApiKey()) }
+    var yandexKey by remember { mutableStateOf(licenseManager.getYandexApiKey()) }
+    var yandexFolderId by remember { mutableStateOf(licenseManager.getYandexFolderId()) }
     val generated = remember(targetId, selectedRole) { if (targetId.trim().replace("-", "").length == 8) licenseManager.generateCodeForDeviceAndRole(targetId, selectedRole) else "" }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Настройки и выдача доступа", fontWeight = FontWeight.Bold) }, text = {
         Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(value = geminiKey, onValueChange = { geminiKey = it; licenseManager.saveGeminiApiKey(it) }, label = { Text("Gemini API Key (для ИИ-распознавания фото)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Text("Yandex Cloud Vision", fontWeight = FontWeight.Bold)
+            OutlinedTextField(value = yandexKey, onValueChange = { yandexKey = it; licenseManager.saveYandexApiKey(it) }, label = { Text("Yandex Cloud API-ключ") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(value = yandexFolderId, onValueChange = { yandexFolderId = it; licenseManager.saveYandexFolderId(it) }, label = { Text("Folder ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             HorizontalDivider()
             OutlinedTextField(value = targetId, onValueChange = { targetId = it.uppercase() }, label = { Text("ID устройства (XXXX-XXXX)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             UserRole.entries.forEach { role -> Row(modifier = Modifier.fillMaxWidth().selectable(selected = role == selectedRole, onClick = { selectedRole = role }, role = Role.RadioButton).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = role == selectedRole, onClick = null); Spacer(modifier = Modifier.width(8.dp)); Column { Text(role.title, fontWeight = FontWeight.Bold, fontSize = 13.sp); Text(role.description, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
