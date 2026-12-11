@@ -122,7 +122,7 @@ class InstrumentClassifier(private val context: Context) {
                 429 -> "Превышен лимит запросов Gemini API"
                 else -> "$model: $msg"
             }
-            if (resp.code != 404) break
+            if (resp.code !in setOf(404, 429, 500, 502, 503, 504)) break
         }
         throw Exception(lastError)
     }
