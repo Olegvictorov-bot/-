@@ -86,7 +86,8 @@ class ArshinRepository(
 
     suspend fun verifyAndSaveInstrument(
         item: InspectionItemEntity,
-        grsiNumber: String? = null
+        grsiNumber: String? = null,
+        modelType: String? = item.modelType
     ): ArshinCheckOutcome {
         val serial = item.serialNumber.trim()
         if (serial.isBlank()) return ArshinCheckOutcome.Error("Заводской номер не указан")
@@ -95,6 +96,8 @@ class ArshinRepository(
             val filters = mutableListOf("mi.number:\"${escapeSolr(serial)}\"")
             if (!grsiNumber.isNullOrBlank()) {
                 filters += "mit_number:\"${escapeSolr(grsiNumber.trim())}\""
+            } else if (!modelType.isNullOrBlank()) {
+                filters += "mi.modification:\"${escapeSolr(modelType.trim())}\""
             }
 
             val response = api.searchVerificationRecords(

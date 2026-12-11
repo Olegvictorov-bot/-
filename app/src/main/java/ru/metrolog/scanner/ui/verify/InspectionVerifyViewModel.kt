@@ -100,15 +100,20 @@ class InspectionVerifyViewModel(
             try {
                 val ai = classifier.recognizeWithGeminiApi(apiKey, frames)
                 if (ai != null) {
+                    val detectedYear = _uiState.value.detectedYear
+                    val recognizedModel = ai.modelType?.trim()?.takeIf { it.isNotBlank() }
                     _uiState.update { cur ->
-                        val newModel = ai.modelType ?: cur.modelType
+                        val newModel = recognizedModel ?: cur.modelType
                         cur.copy(
                             isAiRecognizing = false, instrumentName = ai.instrumentName, modelType = newModel,
                             serialNumber = ai.serialNumber ?: cur.serialNumber,
+                            grsiOptions = if (recognizedModel != null) emptyList() else cur.grsiOptions,
+                            selectedGrsi = if (recognizedModel != null) null else cur.selectedGrsi,
                             activeRuleWarning = InstrumentRulesCatalog.evaluateModel(newModel),
                             statusMessage = "ИИ определил: ${ai.instrumentName}"
                         )
                     }
+                    if (recognizedModel != null) loadGrsiOptions(recognizedModel, detectedYear)
                     saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT)
                 } else {
                     _uiState.update { it.copy(isAiRecognizing = false) }
@@ -129,6 +134,7 @@ class InspectionVerifyViewModel(
             val list = arshinRepository.searchGrsiByModel(model)
             val best = list.firstOrNull { g -> year != null && g.regYear != null && g.regYear <= year } ?: list.firstOrNull()
             _uiState.update { cur ->
+                if (!cur.modelType.equals(model, ignoreCase = true)) return@update cur
                 cur.copy(
                     detectedYear = year ?: cur.detectedYear,
                     grsiOptions = list,
