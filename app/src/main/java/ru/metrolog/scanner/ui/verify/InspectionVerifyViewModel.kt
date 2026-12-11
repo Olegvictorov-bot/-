@@ -50,7 +50,8 @@ class InspectionVerifyViewModel(
                 instrumentName = d.item.instrumentName, modelType = d.item.modelType, serialNumber = d.item.serialNumber,
                 stampCode = d.item.ocrStampCode.orEmpty(), locationNote = d.item.locationNote.orEmpty(),
                 activeRuleWarning = InstrumentRulesCatalog.evaluateModel(d.item.modelType), verdict = d.item.verdict,
-                arshinResult = d.arshinResult, isOfflineQueued = d.item.syncStatus == ArshinSyncStatus.PENDING_SYNC
+                arshinResult = d.arshinResult, detectedYear = d.item.manufactureYear,
+                isOfflineQueued = d.item.syncStatus == ArshinSyncStatus.PENDING_SYNC
             )
         }
     }
@@ -80,8 +81,9 @@ class InspectionVerifyViewModel(
                         detectedQrVriId = qr?.arshinVriId ?: cur.detectedQrVriId, activeRuleWarning = InstrumentRulesCatalog.evaluateModel(m)
                     )
                 }
-                persistDraftToDatabase(combined, allOcr, fused.manufactureYear)
-            if (_uiState.value.modelType.isNotBlank()) loadGrsiOptions(_uiState.value.modelType, fused.manufactureYear)
+                val detectedYear = fused.manufactureYear ?: _uiState.value.detectedYear
+                persistDraftToDatabase(combined, allOcr, detectedYear)
+            if (_uiState.value.modelType.isNotBlank()) loadGrsiOptions(_uiState.value.modelType, detectedYear)
             } catch (e: Exception) {
                 _uiState.update { it.copy(isOcrProcessing = false, statusMessage = "Ошибка анализа фото: ${e.localizedMessage}") }
             }
@@ -100,18 +102,22 @@ class InspectionVerifyViewModel(
             try {
                 val ai = classifier.recognizeWithGeminiApi(apiKey, frames)
                 if (ai != null) {
+                    val detectedYear = ai.manufactureYear ?: _uiState.value.detectedYear
                     _uiState.update { cur ->
                         val newModel = ai.modelType ?: cur.modelType
                         val newName = if (ai.instrumentName == "Средство измерений" && cur.instrumentName.isNotBlank()) cur.instrumentName else ai.instrumentName
                         cur.copy(
                             isAiRecognizing = false, instrumentName = newName, modelType = newModel,
                             serialNumber = ai.serialNumber ?: cur.serialNumber,
-                            detectedYear = ai.manufactureYear ?: cur.detectedYear,
+                            stampCode = ai.stampCode ?: cur.stampCode,
+                            detectedYear = detectedYear,
                             activeRuleWarning = InstrumentRulesCatalog.evaluateModel(newModel),
                             statusMessage = "ИИ определил: ${ai.instrumentName}"
                         )
                     }
-                    saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT)
+                    val model = ai.modelType ?: _uiState.value.modelType
+                    if (model.isNotBlank()) loadGrsiOptions(model, detectedYear)
+                    saveOrUpdateCurrentItem(ArshinSyncStatus.DRAFT, detectedYear)
                 } else {
                     _uiState.update { it.copy(isAiRecognizing = false) }
                 }
@@ -204,7 +210,7 @@ _uiState.update { it.copy(modelType = doc.mitNotation ?: it.modelType, multipleM
 
     private suspend fun saveOrUpdateCurrentItem(status: ArshinSyncStatus, year: Int? = null): InspectionItemEntity {
         val s = _uiState.value; val existingId = s.inspectionId
-        val entity = InspectionItemEntity(id = existingId ?: 0L, instrumentName = s.instrumentName.ifBlank { "Средство измерений" }, modelType = s.modelType.trim(), serialNumber = s.serialNumber.trim(), manufactureYear = year, ocrStampCode = s.stampCode.trim().ifBlank { null }, locationNote = s.locationNote.trim().ifBlank { null }, updatedAt = System.currentTimeMillis(), syncStatus = status, verdict = s.verdict)
+        val entity = InspectionItemEntity(id = existingId ?: 0L, instrumentName = s.instrumentName.ifBlank { "Средство измерений" }, modelType = s.modelType.trim(), serialNumber = s.serialNumber.trim(), manufactureYear = year ?: s.detectedYear, ocrStampCode = s.stampCode.trim().ifBlank { null }, locationNote = s.locationNote.trim().ifBlank { null }, updatedAt = System.currentTimeMillis(), syncStatus = status, verdict = s.verdict)
         val savedId = inspectionDao.upsertInspectionItem(entity); val finalId = if (existingId != null && existingId > 0L) existingId else savedId
         _uiState.update { it.copy(inspectionId = finalId) }; return entity.copy(id = finalId)
     }

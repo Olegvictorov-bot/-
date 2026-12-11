@@ -92,25 +92,39 @@ class ArshinRepository(
         if (serial.isBlank()) return ArshinCheckOutcome.Error("Заводской номер не указан")
 
         return try {
-            val filters = mutableListOf("mi.number:\"${escapeSolr(serial)}\"")
-            if (!grsiNumber.isNullOrBlank()) {
-                filters += "mit_number:\"${escapeSolr(grsiNumber.trim())}\""
+            val serialFilter = "mi.number:\"${escapeSolr(serial)}\""
+            val filters = buildList {
+                add(serialFilter)
+                grsiNumber?.trim()?.takeIf { it.isNotBlank() }?.let {
+                    add("mit_number:\"${escapeSolr(it)}\"")
+                }
+                item.modelType.trim().takeIf { it.isNotBlank() }?.let {
+                    add("mi.modification:\"${escapeSolr(it)}\"")
+                }
             }
+            val filterAttempts = if (filters.size > 1) listOf(filters, listOf(serialFilter)) else listOf(filters)
+            var docs: List<ArshinVriDoc> = emptyList()
 
-            val response = api.searchVerificationRecords(
-                filterQueries = filters,
-                query = "*:*",
-                rows = 100
-            )
+            for (attempt in filterAttempts) {
+                val response = api.searchVerificationRecords(
+                    filterQueries = attempt,
+                    query = "*:*",
+                    rows = 100
+                )
+                if (!response.isSuccessful) {
+                    if (attempt == filterAttempts.last()) {
+                        return ArshinCheckOutcome.Error("Ошибка сервиса Аршин: HTTP ${response.code()}")
+                    }
+                    continue
+                }
 
-            if (!response.isSuccessful) {
-                return ArshinCheckOutcome.Error("Ошибка сервиса Аршин: HTTP ${response.code()}")
+                docs = response.body()?.response?.docs
+                    .orEmpty()
+                    .filter { it.serialNumber?.trim() == serial }
+                    .distinctBy { it.vriId }
+                if (docs.isNotEmpty()) break
             }
-
-            val docs = response.body()?.response?.docs
-                .orEmpty()
-                .filter { it.serialNumber?.trim() == serial }
-                .distinctBy { it.vriId }
+            docs = preferRecognizedModel(docs, item.modelType)
                 .sortedByDescending { parseDate(it.verificationDateRaw) ?: 0L }
 
             if (docs.isEmpty()) {
@@ -243,6 +257,25 @@ class ArshinRepository(
             .replace("*", "\\*")
             .replace("?", "\\?")
             .replace(":", "\\:")
+
+    private fun preferRecognizedModel(
+        docs: List<ArshinVriDoc>,
+        recognizedModel: String
+    ): List<ArshinVriDoc> {
+        val model = normalizeModelForMatch(recognizedModel)
+        if (model.length < 3) return docs
+
+        val matching = docs.filter { doc ->
+            val arshinModel = normalizeModelForMatch(
+                listOfNotNull(doc.mitNotation, doc.mitTitle).joinToString(" ")
+            )
+            arshinModel.contains(model)
+        }
+        return matching.ifEmpty { docs }
+    }
+
+    private fun normalizeModelForMatch(value: String): String =
+        value.uppercase(Locale("ru")).filter(Char::isLetterOrDigit)
 
     private fun parseDate(raw: String?): Long? {
         if (raw.isNullOrBlank()) return null

@@ -18,7 +18,13 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 
-data class AiVisionRecognition(val instrumentName: String, val modelType: String?, val serialNumber: String?, val manufactureYear: Int?)
+data class AiVisionRecognition(
+    val instrumentName: String,
+    val modelType: String?,
+    val serialNumber: String?,
+    val stampCode: String?,
+    val manufactureYear: Int?
+)
 
 class InstrumentClassifier(private val context: Context) {
     private val labeler = ImageLabeling.getClient(ImageLabelerOptions.DEFAULT_OPTIONS)
@@ -66,9 +72,10 @@ class InstrumentClassifier(private val context: Context) {
 - name: общее наименование прибора на русском языке (например «Манометр», «Термогигрометр»), не номер и не модель.
 - model: только модификация/тип/модель после слов «Модель», «Тип», «Модификация» или однозначно обозначенная на шильдике. Не копируй заводской номер, номер ГРСИ и год.
 - serial: только заводской/серийный номер после «Зав. №», «Серийный №», «Serial №», «S/N» или однозначно помеченный номером. Сохрани буквы, дефисы, косые черты и дробь. Не бери номер ГРСИ, документальный номер, штамп и год.
+- stamp: только код поверительного клейма/штампа, явно относящийся к клейму поверки. Не путай с заводским номером и номером документа; если не виден — пустая строка.
 - year: год изготовления или выпуска только если написан явно рядом с словом «год», «г.в.», «выпуск» или однозначно; иначе пусто.
 Если поле не видно явно — укажи пустую строку. Ответь ТОЛЬКО валидным JSON без markdown:
-{"name":"...", "model":"...", "serial":"...", "year":"..."}
+{"name":"...", "model":"...", "serial":"...", "stamp":"...", "year":"..."}
 """.trimIndent()))
             frames.take(2).forEach { f ->
                 BitmapFactory.decodeFile(f.filePath)?.let { bmp ->
@@ -106,11 +113,13 @@ class InstrumentClassifier(private val context: Context) {
                 val name = normalizeName(json.optString("name"))
                 val model = normalizeModel(json.optString("model"))
                 val serial = normalizeSerial(json.optString("serial"))
+                val stamp = normalizeStamp(json.optString("stamp"))
                 val year = json.optString("year").trim().takeIf { it.matches(Regex("""(?:19|20)\d{2}""")) }?.toIntOrNull()
                 return@withContext AiVisionRecognition(
                     instrumentName = name.ifBlank { "Средство измерений" },
                     modelType = model?.takeIf { it.isNotBlank() },
                     serialNumber = serial?.takeIf { it.isNotBlank() },
+                    stampCode = stamp,
                     manufactureYear = year
                 )
             }
@@ -151,6 +160,15 @@ class InstrumentClassifier(private val context: Context) {
         if (clean.matches(Regex("""(?:19|20)\d{2}"""))) return null
         val digits = clean.count { it.isDigit() }
         return clean.takeIf { digits >= 2 }
+    }
+
+    private fun normalizeStamp(value: String): String? {
+        val clean = value.trim()
+            .uppercase(Locale("ru"))
+            .replace(Regex("""^(клеймо|поверительное\s+клеймо|штамп)\s*[:#№\-]?\s*""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+"""), "")
+            .replace(Regex("""[^A-ZА-Я0-9\/\-_]"""), "")
+        return clean.takeIf { it.length in 2..4 }
     }
 
     fun close() = labeler.close()
