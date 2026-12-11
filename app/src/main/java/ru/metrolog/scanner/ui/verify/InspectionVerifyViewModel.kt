@@ -102,9 +102,11 @@ class InspectionVerifyViewModel(
                 if (ai != null) {
                     _uiState.update { cur ->
                         val newModel = ai.modelType ?: cur.modelType
+                        val newName = if (ai.instrumentName == "Средство измерений" && cur.instrumentName.isNotBlank()) cur.instrumentName else ai.instrumentName
                         cur.copy(
-                            isAiRecognizing = false, instrumentName = ai.instrumentName, modelType = newModel,
+                            isAiRecognizing = false, instrumentName = newName, modelType = newModel,
                             serialNumber = ai.serialNumber ?: cur.serialNumber,
+                            detectedYear = ai.manufactureYear ?: cur.detectedYear,
                             activeRuleWarning = InstrumentRulesCatalog.evaluateModel(newModel),
                             statusMessage = "ИИ определил: ${ai.instrumentName}"
                         )
