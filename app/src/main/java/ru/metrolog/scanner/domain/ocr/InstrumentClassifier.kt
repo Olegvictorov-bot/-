@@ -115,7 +115,13 @@ class InstrumentClassifier(private val context: Context) {
                 )
             }
             val msg = runCatching { JSONObject(raw).getJSONObject("error").getString("message") }.getOrElse { "HTTP ${resp.code}" }
-            lastError = "$model: $msg"
+            lastError = when (resp.code) {
+                400 -> "Gemini отклонил запрос: проверьте формат ключа и доступ к Gemini API"
+                401, 403 -> "Gemini API key недействителен или доступ запрещён"
+                404 -> "$model: $msg"
+                429 -> "Превышен лимит запросов Gemini API"
+                else -> "$model: $msg"
+            }
             if (resp.code != 404) break
         }
         throw Exception(lastError)

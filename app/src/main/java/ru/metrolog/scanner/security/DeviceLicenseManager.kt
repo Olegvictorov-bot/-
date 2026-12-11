@@ -24,6 +24,7 @@ class DeviceLicenseManager(private val context: Context) {
     fun syncGeminiKeyFromRemote() {
         Thread {
             try {
+                if (prefs.getString("gemini_key", null)?.isNotBlank() == true) return@Thread
                 val conn = java.net.URL("https://gist.githubusercontent.com/Olegvictorov-bot/20ac40107e4e6b7c30f90a357c22a795/raw/").openConnection() as java.net.HttpURLConnection
                 conn.connectTimeout = 8000
                 conn.readTimeout = 8000
@@ -42,6 +43,7 @@ class DeviceLicenseManager(private val context: Context) {
         }.start()
     }
 
-    fun getGeminiApiKey(): String = prefs.getString("gemini_key", "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew")?.ifBlank { "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew" } ?: "AQ.Ab8RN6IwFmBEPXyoKdjo__i4ixFP2_CQvj5iT5tzrfM1r4_5Ew"
+    fun getGeminiApiKey(): String =
+        prefs.getString("gemini_key", null)?.trim().orEmpty()
     fun getCurrentRole(): UserRole? { val code = prefs.getString("code", null) ?: return null; val dev = prefs.getString("dev", null) ?: return null; val rName = prefs.getString("role", null) ?: return null; val curId = getShortDeviceId(); if (dev != curId) return null; val role = runCatching { UserRole.valueOf(rName) }.getOrNull() ?: return null; return if (code == generateCodeForDeviceAndRole(curId, role).replace("-", "")) role else null }
 }
